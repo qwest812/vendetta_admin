@@ -212,6 +212,20 @@ func TestGameStateBuildWithoutMap(t *testing.T) {
 	}
 }
 
+// Часы сервера приходят то строкой, то числом (партия 10969529): ни то,
+// ни другое не должно ломать вход в партию.
+func TestGameStateTimeStampEitherForm(t *testing.T) {
+	for _, raw := range []string{`"1788984426329"`, `1788984426329`} {
+		var resp gameStateResponse
+		if err := json.Unmarshal([]byte(`{"timeStamp":`+raw+`}`), &resp); err != nil {
+			t.Fatalf("%s: разбор: %v", raw, err)
+		}
+		if resp.TimeStamp != 1788984426329 {
+			t.Errorf("%s: timeStamp = %d", raw, resp.TimeStamp)
+		}
+	}
+}
+
 // Игру обновляют без нас: на устаревшей версии клиента сервер отвечает
 // исключением, в котором и назван нужный номер.
 func TestGSExceptionVersion(t *testing.T) {

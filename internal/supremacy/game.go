@@ -745,8 +745,8 @@ func (c *Client) gsSend(ctx context.Context, acc *gameAccess, gameID string, req
 type gameStateResponse struct {
 	// TimeStamp — часы игрового сервера на момент ответа. По ним считается
 	// остаток размещения: сравнивать с нашими часами нельзя, игровое время
-	// идёт быстрее.
-	TimeStamp string `json:"timeStamp"`
+	// идёт быстрее. Обычно приходит строкой, но бывает и числом.
+	TimeStamp flexInt `json:"timeStamp"`
 	// received — наши часы в миг ответа. Вместе с TimeStamp и началом
 	// партии по ним узнаётся её скорость (см. gameClock). Ноль — часы
 	// не известны, и время партии берётся как есть.
@@ -1036,9 +1036,9 @@ func (r *gameStateResponse) build(gameID string, me int) (*GameState, error) {
 		return nil, fmt.Errorf("партия %s: игра не прислала карту", gameID)
 	}
 
-	// Часы сервера приходят строкой; без них остаток размещения не посчитать,
-	// но и повода отказываться от всего состояния в этом нет.
-	serverNow, _ := strconv.ParseInt(r.TimeStamp, 10, 64)
+	// Без часов сервера остаток размещения не посчитать, но и повода
+	// отказываться от всего состояния в этом нет: flexInt оставит ноль.
+	serverNow := int64(r.TimeStamp)
 	clock := newGameClock(r.States.Info.StartOfGame, serverNow, r.received)
 
 	g := &GameState{
