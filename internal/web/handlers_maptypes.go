@@ -2,7 +2,6 @@ package web
 
 import (
 	"cmp"
-	"context"
 	"net/http"
 	"slices"
 	"strconv"
@@ -13,54 +12,14 @@ import (
 	"Vendetta_admin/internal/supremacy"
 )
 
-// mapTypeRow — тип карты и сколько таких партий было в лобби, когда
-// игроков искали в последний раз.
-type mapTypeRow struct {
-	domain.MapType
-	InLobby int
-}
-
-func (s *Server) mapTypeRows(ctx context.Context) ([]mapTypeRow, error) {
-	types, err := s.mapTypes.List(ctx)
-	if err != nil {
-		return nil, err
-	}
-	games, _ := s.huntLobby.Games()
-	open := make(map[domain.MapTypeKey]int)
-	for _, g := range games {
-		open[g.MapType()]++
-	}
-	rows := make([]mapTypeRow, len(types))
-	for i, t := range types {
-		rows[i] = mapTypeRow{MapType: t, InLobby: open[t.MapTypeKey]}
-	}
-	return rows, nil
-}
-
-// mapTypesLive — свежие галочки и объём поиска игроков.
+// mapTypesLive — свежие галочки: на каких картах искать игроков.
 func (s *Server) mapTypesLive(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.mapTypeRows(r.Context())
+	types, err := s.mapTypes.List(r.Context())
 	if err != nil {
 		s.serverError(w, r, err)
 		return
 	}
-	s.renderPartial(w, r, "workers_players", "maptypes-live", map[string]any{
-		"MapTypes": rows, "HuntLoad": huntLoadOf(rows)})
-}
-
-// huntLoad — во что обходится один проход поиска игроков: состав каждой
-// партии — отдельный запрос с паузой в секунду.
-type huntLoad struct{ Games, Total int }
-
-func huntLoadOf(rows []mapTypeRow) huntLoad {
-	var l huntLoad
-	for _, row := range rows {
-		l.Total += row.InLobby
-		if row.Hunt {
-			l.Games += row.InLobby
-		}
-	}
-	return l
+	s.renderPartial(w, r, "workers_players", "maptypes-live", map[string]any{"MapTypes": types})
 }
 
 // mapTypeHunt решает, искать ли игроков на картах этого типа.

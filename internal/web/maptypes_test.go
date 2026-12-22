@@ -37,8 +37,8 @@ func TestMapTypesRender(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	row := mapTypeRow{InLobby: 4, MapType: domain.MapType{ID: 7, Quota: 5, Remaining: 2, Hunt: true,
-		MapTypeKey: domain.MapTypeKey{Title: "The Great War", Speed: 4}}}
+	row := domain.MapType{ID: 7, Quota: 5, Remaining: 2, Hunt: true,
+		MapTypeKey: domain.MapTypeKey{Title: "The Great War", Speed: 4}}
 	render := func(page, block string, data map[string]any, want ...string) string {
 		t.Helper()
 		var buf bytes.Buffer
@@ -52,16 +52,16 @@ func TestMapTypesRender(t *testing.T) {
 		}
 		return buf.String()
 	}
-	rows := []mapTypeRow{row}
-	live := render("workers_players", "maptypes-live", map[string]any{"MapTypes": rows, "HuntLoad": huntLoadOf(rows)},
-		`id="maptype-hunt-7"`, "checked", "партий 4 из 4", "hx-swap-oob")
+	rows := []domain.MapType{row}
+	live := render("workers_players", "maptypes-live", map[string]any{"MapTypes": rows},
+		`id="maptype-hunt-7"`, "checked", "hx-swap-oob")
 	if strings.Contains(live, "<form") {
 		t.Error("в обновлении галочек лишние формы")
 	}
 	done := domain.MapType{ID: 8, Quota: 3, MapTypeKey: domain.MapTypeKey{Title: "Europe 1914", Speed: 1}}
 	langs := []lobbyLangRow{{LobbyLang: domain.LobbyLangs[0], On: true, Games: 3}}
 	maps := map[string]any{"On": true, "WorkerErr": "count", "TelegramOn": false, "CSRFToken": "x",
-		"MapWorkers": []domain.MapType{row.MapType, done}, "MapTypes": []domain.MapType{row.MapType},
+		"MapWorkers": []domain.MapType{row, done}, "MapTypes": []domain.MapType{row},
 		"MaxMapNotices": 1000, "Langs": langs}
 	html := render("workers_maps", "content", maps,
 		`action="/workers/maps"`, `<option value="7">The Great War · ⚡ x4</option>`,
@@ -74,7 +74,7 @@ func TestMapTypesRender(t *testing.T) {
 	players := map[string]any{"On": false, "WorkerErr": "many", "TelegramOn": true, "CSRFToken": "x",
 		"PollErr": errors.New("http 502"),
 		"Players": []domain.HuntTarget{{ID: 5, SiteUserID: "123", Nickname: "Dau7er"}}, "Hits": nil,
-		"MapTypes": rows, "HuntLoad": huntLoad{}, "Langs": langs}
+		"MapTypes": rows, "Langs": langs}
 	html = render("workers_players", "content", players,
 		`action="/workers/players"`, `list="worker-players"`, `hx-get="/workers/players/hints"`,
 		"Dau7er", "ID 123", "пока не удалите", `action="/workers/players/5/delete"`,
@@ -100,13 +100,6 @@ func TestMapTypesRender(t *testing.T) {
 	// Не руту воркеров не видно, а поиск есть.
 	if strings.Contains(plain, "/settings/") || strings.Contains(plain, "/workers") || !strings.Contains(plain, `id="search"`) {
 		t.Error("страница не рута: видно управление или нет поиска")
-	}
-}
-
-func TestHuntLoad(t *testing.T) {
-	rows := []mapTypeRow{{InLobby: 4, MapType: domain.MapType{Hunt: true}}, {InLobby: 9}}
-	if got := huntLoadOf(rows); got != (huntLoad{Games: 4, Total: 13}) {
-		t.Errorf("нагрузка: %+v", got)
 	}
 }
 

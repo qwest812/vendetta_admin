@@ -109,7 +109,7 @@ func (s *Server) workerPlayers(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	rows, err := s.mapTypeRows(ctx)
+	types, err := s.mapTypes.List(ctx)
 	if err != nil {
 		s.serverError(w, r, err)
 		return
@@ -124,8 +124,8 @@ func (s *Server) workerPlayers(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	slices.SortStableFunc(rows, func(a, b mapTypeRow) int { return strings.Compare(a.Title, b.Title) })
-	data["MapTypes"], data["HuntLoad"] = rows, huntLoadOf(rows)
+	slices.SortStableFunc(types, func(a, b domain.MapType) int { return strings.Compare(a.Title, b.Title) })
+	data["MapTypes"] = types
 	data["Langs"], data["On"] = langs, on
 	data["NoAccount"], data["PollErr"] = s.games == nil, s.huntLobby.Err()
 	data["TelegramOn"] = s.telegramOn

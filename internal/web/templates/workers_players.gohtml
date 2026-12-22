@@ -34,7 +34,6 @@
     {{template "worker-langs" (dict "Langs" .Langs "Action" "/workers/players/langs" "CSRFToken" .CSRFToken)}}
     <h2>{{t "lobbywork.huntmaps"}}</h2>
     <div class="lang-form">
-        {{template "hunt-load" (dict "L" .HuntLoad "OOB" false)}}
         <form method="post" action="/settings/maptypes/hunt">
             <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
             <button class="ghost" type="submit" name="on" value="1">{{t "maptypes.hunt.all"}}</button>
@@ -106,8 +105,7 @@
 
 {{define "worker-players"}}{{range .Found}}<option value="{{.}}"></option>{{end}}{{end}}
 
-{{/* Галочки «где искать игроков» и объём поиска. OOB — ответ htmx: каждая
+{{/* Галочки «где искать игроков». OOB — ответ htmx: каждая
      сама находит своё место на странице по id. */}}
 {{define "maptype-hunt"}}<input type="checkbox" id="maptype-hunt-{{.T.ID}}" name="on" value="1" autocomplete="off"{{if .T.Hunt}} checked{{end}}{{if .OOB}} hx-swap-oob="true"{{end}}>{{end}}
-{{define "hunt-load"}}<span class="muted" id="hunt-load"{{if .OOB}} hx-swap-oob="true"{{end}}>{{t "maptypes.hunt.load" .L.Games .L.Total .L.Games}}</span>{{end}}
-{{define "maptypes-live"}}{{template "hunt-load" (dict "L" .HuntLoad "OOB" true)}}{{range .MapTypes}}{{template "maptype-hunt" (dict "T" . "OOB" true)}}{{end}}{{end}}
+{{define "maptypes-live"}}{{range .MapTypes}}{{template "maptype-hunt" (dict "T" . "OOB" true)}}{{end}}{{end}}

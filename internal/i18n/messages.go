@@ -1182,7 +1182,6 @@ var messages = map[string]entry{
 	"workplayers.off":       {ru: "Поиск игроков остановлен, уведомлений не будет.", en: "The player search is stopped, so there will be no notifications."},
 	"workplayers.failed":    {ru: "Последняя проверка составов не удалась, повторим через десять минут.", en: "The last roster check failed; retrying in ten minutes."},
 	"lobbywork.settings":    {ru: "Настройки поиска", en: "Search settings"},
-	"maptypes.hunt.load":    {ru: "В прошлую проверку: партий %d из %d, от %d с", en: "Last check: %d of %d games, from %d s"},
 	"maptypes.langs.note":   {ru: "В скобках — сколько партий раздел добавил при последнем опросе. Партии только что добавленного языка сначала запоминаются молча, уведомления идут о следующих.", en: "In brackets is how many games the section added in the last poll. Games of a newly added language are first remembered silently; notifications start with the next ones."},
 	"lobbywork.map":         {ru: "Карта", en: "Map"},
 	"lobbywork.map.pick":    {ru: "Выберите карту", en: "Choose a map"},
