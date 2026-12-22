@@ -5,7 +5,10 @@
 <div class="card">
     <div class="card-head">
         <h1>{{t "lobbysearch.title"}}</h1>
-        <div class="head-actions"><a class="button ghost" href="/games">{{t "nav.games"}}</a></div>
+        <div class="head-actions">
+            {{if .MapTypesOn}}<a class="button ghost" href="#maptypes">{{t "maptypes.title"}}</a>{{end}}
+            <a class="button ghost" href="/games">{{t "nav.games"}}</a>
+        </div>
     </div>
     <p class="muted">{{t "lobbysearch.note"}}</p>
     <form class="row-form" method="get" action="/games/lobby">
@@ -14,13 +17,6 @@
             <select name="type">
                 <option value="">{{t "lobbysearch.any"}}</option>
                 {{range .Types}}<option value="{{.Speed}}|{{.Title}}" {{if eq . $f.Type}}selected{{end}}>{{.Title}} · {{speedmark .Speed}}</option>{{end}}
-            </select>
-        </label>
-        <label class="narrow">
-            {{t "maptypes.speed"}}
-            <select name="speed">
-                <option value="">{{t "lobbysearch.any"}}</option>
-                {{range .Speeds}}<option value="{{.}}" {{if eq . $f.Speed}}selected{{end}}>{{speedmark .}}</option>{{end}}
             </select>
         </label>
         <label>
@@ -74,5 +70,113 @@
     </div>
     {{else}}<p class="muted">{{t "lobbysearch.empty"}}</p>{{end}}
     {{end}}
+</div>
+
+{{/* Дальше — управление, только руту. */}}
+{{/* Рубильник отдельным блоком: он возвращает эту же карточку заново,
+     вместе со строкой состояния. */}}
+{{with .Lobby}}
+    {{template "lobby-switch" (dict "On" .On "CSRFToken" $.CSRFToken)}}
+{{end}}
+
+{{/* Уведомления по типам карт. Опрашивает сервер одна невидимая строка,
+     а приезжают в ответ только ячейки с числами: набранное в полях
+     обновление не стирает. */}}
+{{if .MapTypesOn}}
+<div class="card" id="maptypes">
+    <div class="card-head">
+        <h1>{{t "maptypes.title"}}</h1>
+    </div>
+    <p class="muted">{{t "maptypes.note"}}</p>
+    <form class="lang-form" method="post" action="/settings/langs">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <b>{{t "maptypes.langs"}}</b>
+        {{range .LobbyLangs}}
+            <label><input type="checkbox" name="lang" value="{{.Code}}" {{if .On}}checked{{end}}> {{.Name}}{{if .On}} <span class="muted">({{.Games}})</span>{{end}}</label>
+        {{end}}
+        <button type="submit">{{t "common.save"}}</button>
+    </form>
+    <p class="muted">{{t "maptypes.langs.note"}}</p>
+    {{if .MapTypes}}
+    <div class="lang-form">
+        {{template "hunt-load" (dict "L" .HuntLoad "OOB" false)}}
+        <form method="post" action="/settings/maptypes/hunt">
+            <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+            <button class="ghost" type="submit" name="on" value="1">{{t "maptypes.hunt.all"}}</button>
+            <button class="ghost" type="submit" name="on" value="0">{{t "maptypes.hunt.none"}}</button>
+        </form>
+    </div>
+    <div hidden hx-get="/settings/maptypes" hx-trigger="every 10s [!document.hidden]" hx-swap="none"></div>
+    <div class="table-wrap">
+        <table class="stack">
+            <thead>
+            <tr>
+                <th>{{t "maptypes.type"}}</th>
+                <th class="narrow">{{t "maptypes.inlobby"}}</th>
+                <th class="narrow">{{t "maptypes.left"}}</th>
+                <th>{{t "maptypes.set"}}</th>
+                <th class="narrow">{{t "maptypes.hunt"}}</th>
+            </tr>
+            </thead>
+            <tbody>
+            {{range .MapTypes}}
+                <tr>
+                    <td data-label="{{t "maptypes.type"}}">{{if .Title}}{{.Title}}{{else}}—{{end}}{{if gt .Speed 1}} <span class="badge fast">{{speedmark .Speed}}</span>{{end}}</td>
+                    <td class="narrow" data-label="{{t "maptypes.inlobby"}}">{{template "maptype-lobby" (dict "T" . "OOB" false)}}</td>
+                    <td class="narrow" data-label="{{t "maptypes.left"}}">{{template "maptype-left" (dict "T" . "OOB" false)}}</td>
+                    <td data-label="{{t "maptypes.set"}}">
+                        <form class="maptype-form" method="post" action="/settings/maptypes/{{.ID}}"
+                              hx-post="/settings/maptypes/{{.ID}}" hx-swap="none">
+                            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                            <input type="number" name="notices" min="0" max="{{$.MaxMapNotices}}" value="{{.Quota}}" required
+                                   aria-label="{{t "maptypes.set"}}">
+                            <button type="submit">{{t "common.save"}}</button>
+                        </form>
+                    </td>
+                    <td class="narrow" data-label="{{t "maptypes.hunt"}}">
+                        <form method="post" action="/settings/maptypes/{{.ID}}/hunt"
+                              hx-post="/settings/maptypes/{{.ID}}/hunt" hx-trigger="change" hx-swap="none">
+                            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                            {{template "maptype-hunt" (dict "T" . "OOB" false)}}
+                        </form>
+                    </td>
+                </tr>
+            {{end}}
+            </tbody>
+        </table>
+    </div>
+    {{else}}
+        <p class="muted">{{t "maptypes.empty"}}</p>
+    {{end}}
+</div>
+{{end}}
+{{end}}
+
+{{/* Живые числа таблицы типов карт. OOB — это ответ htmx: ячейка сама
+     находит своё место на странице по id. */}}
+{{define "maptype-left"}}<span id="maptype-left-{{.T.ID}}"{{if .OOB}} hx-swap-oob="true"{{end}}>{{if .T.Quota}}<b>{{.T.Remaining}}</b> / {{.T.Quota}}{{else}}<span class="muted">0</span>{{end}}</span>{{end}}
+{{define "maptype-lobby"}}<span id="maptype-lobby-{{.T.ID}}"{{if .OOB}} hx-swap-oob="true"{{end}}>{{.T.InLobby}}</span>{{end}}
+{{define "maptype-hunt"}}<input type="checkbox" id="maptype-hunt-{{.T.ID}}" name="on" value="1" aria-label="{{t "maptypes.hunt"}}" autocomplete="off"{{if .T.Hunt}} checked{{end}}{{if .OOB}} hx-swap-oob="true"{{end}}>{{end}}
+{{define "hunt-load"}}<span class="muted" id="hunt-load"{{if .OOB}} hx-swap-oob="true"{{end}}>{{t "maptypes.hunt.load" .L.Games .L.Total .L.Games}}</span>{{end}}
+{{define "maptypes-live"}}{{template "hunt-load" (dict "L" .HuntLoad "OOB" true)}}{{range .MapTypes}}{{template "maptype-hunt" (dict "T" . "OOB" true)}}{{template "maptype-left" (dict "T" . "OOB" true)}}{{template "maptype-lobby" (dict "T" . "OOB" true)}}{{end}}{{end}}
+
+{{/* Рубильник поиска новых партий в лобби. Возвращает сам себя. */}}
+{{define "lobby-switch"}}
+<div class="card" id="lobby">
+    <div class="card-head">
+        <h1>{{t "lobby.title"}}</h1>
+        <div class="head-actions">
+            <form method="post" action="/settings/lobby"
+                  hx-post="/settings/lobby" hx-target="#lobby" hx-swap="outerHTML">
+                <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+                <input type="hidden" name="on" value="{{if .On}}0{{else}}1{{end}}">
+                <button type="submit" {{if .On}}class="danger"{{end}}>
+                    {{if .On}}{{t "lobby.stop"}}{{else}}{{t "lobby.start"}}{{end}}
+                </button>
+            </form>
+        </div>
+    </div>
+    <p class="muted">{{t "lobby.note"}}</p>
+    <p class="muted">{{if .On}}{{t "coalitions.on"}}{{else}}{{t "coalitions.off"}}{{end}}</p>
 </div>
 {{end}}

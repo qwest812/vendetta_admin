@@ -149,7 +149,7 @@
 {{with .Hunts}}
 <div class="card" id="hunts">
     <h1>{{t "hunt.title"}}</h1>
-    <p class="muted">{{t "hunt.note"}} <a href="/settings#maptypes">{{t "hunt.where"}}</a></p>
+    <p class="muted">{{t "hunt.note"}} <a href="/games/lobby#maptypes">{{t "hunt.where"}}</a></p>
     {{if $.HuntBadID}}<p class="error">{{t "hunt.badid"}}</p>{{end}}
     <form class="row-form" method="post" action="/hunts">
         <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">

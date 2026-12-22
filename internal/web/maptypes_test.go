@@ -16,8 +16,8 @@ import (
 func TestLobbyFilter(t *testing.T) {
 	g := supremacy.Game{Title: "The Great War", OpenSlots: "10", DayOfGame: "3"}
 	for query, want := range map[string]bool{
-		"": true, "type=1|The+Great+War&speed=1&slots=10&day=3": true, "type=4|The+Great+War": false,
-		"type=1|Europe": false, "type=мусор": true, "speed=4": false, "slots=11": false, "day=2": false,
+		"": true, "type=1|The+Great+War&slots=10&day=3": true, "type=4|The+Great+War": false,
+		"type=1|Europe": false, "type=мусор": true, "slots=11": false, "day=2": false,
 		"slots=abc": true,
 	} {
 		f := lobbyFilterFrom(httptest.NewRequest("GET", "/games/lobby?"+query, nil))
@@ -52,26 +52,31 @@ func TestMapTypesRender(t *testing.T) {
 		return buf.String()
 	}
 	rows := []mapTypeRow{row}
-	live := render("settings", "maptypes-live", map[string]any{"MapTypes": rows, "HuntLoad": huntLoadOf(rows)},
+	live := render("lobby", "maptypes-live", map[string]any{"MapTypes": rows, "HuntLoad": huntLoadOf(rows)},
 		`id="maptype-hunt-7"`, "checked", "партий 4 из 4",
 		`id="maptype-left-7" hx-swap-oob="true"`, "<b>2</b> / 5", `id="maptype-lobby-7"`)
 	// Поле ввода в обновление не входит: иначе оно стирало бы набранное.
 	if strings.Contains(live, `name="notices"`) {
 		t.Error("обновление остатков задевает поле ввода")
 	}
-	page := render("settings", "content", map[string]any{
+	page := render("lobby", "content", map[string]any{
+		"F": lobbyFilter{}, "At": time.Time{}, "On": true, "Lobby": map[string]any{"On": true}, "CurrentUser": &domain.User{Role: domain.RoleRoot},
 		"MapTypes": rows, "MapTypesOn": true, "MaxMapNotices": 1000, "CSRFToken": "x", "HuntLoad": huntLoad{},
 		"LobbyLangs": []lobbyLangRow{{LobbyLang: domain.LobbyLangs[0], On: true, Games: 3}},
 		"MapsTotal":  0, "MapDays": 14}, `action="/settings/maptypes/7"`, "every 10s", "The Great War",
-		`action="/settings/maptypes/7/hunt"`, `<span class="badge fast">⚡ x4</span>`, `value="ru" checked`, `action="/settings/langs"`)
+		`action="/settings/maptypes/7/hunt"`, `<span class="badge fast">⚡ x4</span>`, `value="ru" checked`, `action="/settings/langs"`, `action="/settings/lobby"`, `href="#maptypes"`, `action="/games/lobby"`)
 	if strings.Contains(page, "hx-swap-oob") {
 		t.Error("на самой странице метки обновления быть не должно")
 	}
 	game := supremacy.Game{GameID: "111", Title: "The Great War", OpenSlots: "9"}
-	render("lobby", "content", map[string]any{
-		"F": lobbyFilter{Type: domain.MapTypeKey{Title: "The Great War", Speed: 4}}, "Types": []domain.MapTypeKey{{Title: "The Great War", Speed: 1}, {Title: "The Great War", Speed: 4}}, "Speeds": []int{1, 4},
-		"Found": []lobbyGame{{Game: game, SpeedX: 1}}, "Total": 3, "At": time.Now(), "On": true, "CurrentUser": &domain.User{Role: domain.RoleRoot},
+	plain := render("lobby", "content", map[string]any{
+		"F": lobbyFilter{Type: domain.MapTypeKey{Title: "The Great War", Speed: 4}}, "Types": []domain.MapTypeKey{{Title: "The Great War", Speed: 1}, {Title: "The Great War", Speed: 4}},
+		"Found": []lobbyGame{{Game: game, SpeedX: 1}}, "Total": 3, "At": time.Now(), "On": true, "CurrentUser": &domain.User{Role: domain.RoleUser},
 	}, `href="/games/111"`, "Найдено: 1 из 3", `value="4|The Great War" selected>The Great War · ⚡ x4<`, "The Great War · обычная")
+	// Не руту управления не видно.
+	if strings.Contains(plain, "/settings/") {
+		t.Error("управление уведомлениями показано не руту")
+	}
 }
 
 func TestHuntLoad(t *testing.T) {

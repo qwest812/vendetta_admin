@@ -44,7 +44,7 @@ func (s *Server) mapTypesLive(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	s.renderPartial(w, r, "settings", "maptypes-live", map[string]any{
+	s.renderPartial(w, r, "lobby", "maptypes-live", map[string]any{
 		"MapTypes": rows, "HuntLoad": huntLoadOf(rows)})
 }
 
@@ -72,7 +72,7 @@ func (s *Server) mapTypeSet(w http.ResponseWriter, r *http.Request) {
 	s.logAuditOn(r, "map_notices", "map_type", id, map[string]any{"notices": n})
 
 	if !hx(r) {
-		http.Redirect(w, r, "/settings#maptypes", http.StatusSeeOther)
+		http.Redirect(w, r, "/games/lobby#maptypes", http.StatusSeeOther)
 		return
 	}
 	s.mapTypesLive(w, r)
@@ -112,7 +112,7 @@ func (s *Server) mapTypeHunt(w http.ResponseWriter, r *http.Request) {
 	}
 	s.logAuditOn(r, "map_hunt", "map_type", id, map[string]any{"on": on})
 	if !hx(r) {
-		http.Redirect(w, r, "/settings#maptypes", http.StatusSeeOther)
+		http.Redirect(w, r, "/games/lobby#maptypes", http.StatusSeeOther)
 		return
 	}
 	s.mapTypesLive(w, r)
@@ -126,7 +126,7 @@ func (s *Server) mapTypeHuntAll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.logAuditOn(r, "map_hunt_all", "settings", 0, map[string]any{"on": on})
-	http.Redirect(w, r, "/settings#maptypes", http.StatusSeeOther)
+	http.Redirect(w, r, "/games/lobby#maptypes", http.StatusSeeOther)
 }
 
 // lobbyLangRow — язык лобби: выбран ли и сколько партий дал последний опрос.
@@ -184,14 +184,13 @@ func (s *Server) lobbyLangsSet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.logAuditOn(r, "lobby_langs", "settings", 0, map[string]any{"langs": strings.Join(langs, ",")})
-	http.Redirect(w, r, "/settings#maptypes", http.StatusSeeOther)
+	http.Redirect(w, r, "/games/lobby#maptypes", http.StatusSeeOther)
 }
 
 // lobbyFilter — условия поиска карт. Нули означают «неважно».
 type lobbyFilter struct {
 	// Type — карта вместе со скоростью: одно название бывает и x2, и x4.
 	Type  domain.MapTypeKey
-	Speed int
 	Slots int
 	Day   int
 }
@@ -206,7 +205,7 @@ func lobbyFilterFrom(r *http.Request) lobbyFilter {
 		}
 		return n
 	}
-	f := lobbyFilter{Speed: num("speed"), Slots: num("slots"), Day: num("day")}
+	f := lobbyFilter{Slots: num("slots"), Day: num("day")}
 	// «4|[Speed] - The Great War» — так карту отдаёт список на странице.
 	if speed, title, ok := strings.Cut(q.Get("type"), "|"); ok && title != "" {
 		if n, err := strconv.Atoi(speed); err == nil && n > 0 {
@@ -218,7 +217,7 @@ func lobbyFilterFrom(r *http.Request) lobbyFilter {
 
 func (f lobbyFilter) match(g supremacy.Game) bool {
 	key := g.MapType()
-	if (f.Type.Title != "" && key != f.Type) || (f.Speed > 0 && key.Speed != f.Speed) {
+	if f.Type.Title != "" && key != f.Type {
 		return false
 	}
 	// Числа игра шлёт строками и не всегда: без числа условие не выполнено.
@@ -242,20 +241,19 @@ type lobbyGame struct {
 	Started time.Time
 }
 
-// lobbySearch — поиск карт среди открытых партий лобби.
+// lobbySearch — поиск карт среди открытых партий лобби. Руту на той же
+// странице — рубильник опроса, языки и уведомления о новых картах.
 func (s *Server) lobbySearch(w http.ResponseWriter, r *http.Request) {
 	games, at := s.lobby.Games()
 	f := lobbyFilterFrom(r)
 
 	var types []domain.MapTypeKey
-	var speeds []int
 	var found []lobbyGame
 	for _, g := range games {
 		key := g.MapType()
 		if key.Title != "" {
 			types = append(types, key)
 		}
-		speeds = append(speeds, key.Speed)
 		if f.match(g) {
 			found = append(found, lobbyGame{Game: g, SpeedX: key.Speed, Started: g.Started()})
 		}
@@ -272,7 +270,6 @@ func (s *Server) lobbySearch(w http.ResponseWriter, r *http.Request) {
 			if t.Title != "" {
 				types = append(types, t.MapTypeKey)
 			}
-			speeds = append(speeds, t.Speed)
 		}
 	}
 	// Выбранного типа в лобби могло уже не остаться, но из списка он
@@ -280,13 +277,9 @@ func (s *Server) lobbySearch(w http.ResponseWriter, r *http.Request) {
 	if f.Type.Title != "" {
 		types = append(types, f.Type)
 	}
-	if f.Speed > 0 {
-		speeds = append(speeds, f.Speed)
-	}
 	slices.SortFunc(types, func(a, b domain.MapTypeKey) int {
 		return cmp.Or(strings.Compare(a.Title, b.Title), a.Speed-b.Speed)
 	})
-	slices.Sort(speeds)
 	// Свежие сверху: вступать интереснее в начавшиеся недавно.
 	slices.SortStableFunc(found, func(a, b lobbyGame) int { return b.Started.Compare(a.Started) })
 
@@ -298,9 +291,28 @@ func (s *Server) lobbySearch(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	s.render(w, r, http.StatusOK, "lobby", map[string]any{
-		"F": f, "Types": slices.Compact(types), "Speeds": slices.Compact(speeds),
+	data := map[string]any{
+		"F": f, "Types": slices.Compact(types),
 		"Found": found, "Total": len(games), "At": at, "On": on,
 		"NoAccount": s.games == nil, "PollErr": s.lobby.Err(),
-	})
+	}
+	if currentUser(r).IsRoot() && s.mapTypes != nil && s.settings != nil {
+		rows, err := s.mapTypeRows(r.Context())
+		if err != nil {
+			s.serverError(w, r, err)
+			return
+		}
+		langs, err := s.lobbyLangRows(r.Context())
+		if err != nil {
+			s.serverError(w, r, err)
+			return
+		}
+		data["Lobby"] = map[string]any{"On": on}
+		data["MapTypesOn"] = true
+		data["MapTypes"] = rows
+		data["HuntLoad"] = huntLoadOf(rows)
+		data["LobbyLangs"] = langs
+		data["MaxMapNotices"] = domain.MaxMapNotices
+	}
+	s.render(w, r, http.StatusOK, "lobby", data)
 }

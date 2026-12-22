@@ -790,6 +790,7 @@ var messages = map[string]entry{
 	// --- настройки: справочник признаков ---
 	"settings.title":      {ru: "Настройки", en: "Settings"},
 	"settings.heading":    {ru: "Настройки", en: "Settings"},
+	"settings.maptypes":   {ru: "Карты и уведомления", en: "Maps and notifications"},
 	"settings.note":       {ru: "Общее для всей админки. Правит только рут: справочник признаков один на всех, и его изменения видят все.", en: "Everything shared by the whole admin panel. Root only: the trait directory is common to everyone, and changes to it are seen by all."},
 	"settings.maps":       {ru: "Открытия карты", en: "Map openings"},
 	"settings.maps.total": {ru: "%d за %d дней", en: "%d in %d days"},
@@ -1169,7 +1170,6 @@ var messages = map[string]entry{
 	"maptypes.note":    {ru: "Поставьте напротив типа карты, о скольких новых партиях сообщить в телеграм. Считаются партии, появившиеся после сохранения; о каждой пишем один раз, и остаток убывает. На нуле бот об этом типе молчит, пока не поставите число снова. В списке все карты игры; партии, созданные игроками, считаются по своей карте. Если игра добавит новую карту, она появится здесь сама, с нулём.", en: "Set how many new games of each map type to announce in Telegram. Only games that appear after saving count; each is announced once and the remainder goes down. At zero the bot stays silent about that type until you set a number again. The list holds every map in the game; games created by players count towards their map. If the game adds a new map, it joins the list on its own, starting at zero."},
 	"maptypes.type":    {ru: "Тип карты", en: "Map type"},
 	"speed.normal":     {ru: "обычная", en: "normal"},
-	"maptypes.speed":   {ru: "Скорость", en: "Speed"},
 	"maptypes.inlobby": {ru: "В лобби", en: "In lobby"},
 	"maptypes.left":    {ru: "Осталось", en: "Left"},
 	"maptypes.set":     {ru: "Сколько прислать", en: "How many to send"},
@@ -1184,7 +1184,7 @@ var messages = map[string]entry{
 
 	"lobbysearch.title":     {ru: "Поиск карт", en: "Map search"},
 	"lobbysearch.open":      {ru: "Искать в лобби", en: "Search the lobby"},
-	"lobbysearch.note":      {ru: "Открытые партии, куда сейчас можно вступить: по типу карты, скорости, свободным местам и дню. Проверок не тратит и в игру не заходит.", en: "Open games you can join right now: by map type, speed, free slots and day. Spends no checks and does not visit the game."},
+	"lobbysearch.note":      {ru: "Открытые партии, куда сейчас можно вступить: по типу карты, свободным местам и дню. Проверок не тратит и в игру не заходит.", en: "Open games you can join right now: by map type, free slots and day. Spends no checks and does not visit the game."},
 	"lobbysearch.any":       {ru: "Любая", en: "Any"},
 	"lobbysearch.slots":     {ru: "Свободно мест, от", en: "Free slots, at least"},
 	"lobbysearch.day":       {ru: "День, не позже", en: "Day, at most"},
@@ -1203,7 +1203,7 @@ var messages = map[string]entry{
 	"coalitions.note":  {ru: "Обход заглядывает в партии из лобби и запоминает, кто с кем состоял в коалиции. Заходит наблюдателем, так что входом в партию это не считается. Коалиции собирают под конец, чтобы сложить очки и перешагнуть порог победы, а победу игра объявляет только при смене дня. Поэтому обход следит за счётом: пока до порога далеко, заглядывает раз в два игровых дня, а в эндшпиле — за 10 минут до каждой смены дня, пока партия не кончится.", en: "The scan looks into lobby games and remembers who was in a coalition with whom. It looks as an observer, so it never counts as entering a game. Coalitions are formed near the end, to add up points and cross the victory threshold, and the game declares victory only at day change. So the scan follows the score: while the threshold is far, it looks every two game days, and in the endgame 10 minutes before every day change, until the game ends."},
 	// Поиск игроков в лобби — рутовый.
 	"hunt.title":       {ru: "Поиск игроков в лобби", en: "Players in the lobby"},
-	"hunt.note":        {ru: "Раз в десять минут воркер смотрит составы открытых партий лобби — на тех картах, что отмечены в «Настройках». Как только кто-то из этого списка окажется в одной из них, в телеграм уходит сообщение: кто, в какой партии и за какую страну. О каждой партии — один раз. Добавить игрока можно и с его карточки.", en: "Every ten minutes the worker looks at the rosters of open lobby games, on the maps ticked in Settings. As soon as someone from this list shows up in one of them, a message goes to Telegram: who, which game and which country. Once per game. A player can also be added from their card."},
+	"hunt.note":        {ru: "Раз в десять минут воркер смотрит составы открытых партий лобби — на тех картах, что отмечены в «Поиске карт». Как только кто-то из этого списка окажется в одной из них, в телеграм уходит сообщение: кто, в какой партии и за какую страну. О каждой партии — один раз. Добавить игрока можно и с его карточки.", en: "Every ten minutes the worker looks at the rosters of open lobby games, on the maps ticked in Map search. As soon as someone from this list shows up in one of them, a message goes to Telegram: who, which game and which country. Once per game. A player can also be added from their card."},
 	"hunt.siteid":      {ru: "Номер на сайте", en: "Site ID"},
 	"hunt.nick":        {ru: "Ник (необязательно)", en: "Nickname (optional)"},
 	"hunt.add":         {ru: "Искать", en: "Watch"},

@@ -61,7 +61,7 @@ func (s *Server) lobbyWatchToggle(w http.ResponseWriter, r *http.Request) {
 	s.logAuditOn(r, "lobby_watch", "settings", 0, map[string]any{"on": on})
 
 	if !hx(r) {
-		http.Redirect(w, r, "/settings", http.StatusSeeOther)
+		http.Redirect(w, r, "/games/lobby#lobby", http.StatusSeeOther)
 		return
 	}
 	on, err := s.settings.LobbyWatchEnabled(r.Context())
@@ -69,7 +69,7 @@ func (s *Server) lobbyWatchToggle(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	s.renderPartial(w, r, "settings", "lobby-switch",
+	s.renderPartial(w, r, "lobby", "lobby-switch",
 		map[string]any{"On": on, "CSRFToken": csrfToken(r)})
 }
 
