@@ -42,6 +42,8 @@
             {{end}}
             {{if .CurrentUser.IsRoot}}
                 <p class="side-group">{{t "nav.group.root"}}</p>
+                {{template "navlink" (dict "P" .Path "Href" "/workers/maps" "Icon" "games" "Text" (t "workmaps.title"))}}
+                {{template "navlink" (dict "P" .Path "Href" "/workers/players" "Icon" "players" "Text" (t "workplayers.title"))}}
                 {{template "navlink" (dict "P" .Path "Href" "/settings" "Icon" "settings" "Text" (t "nav.settings"))}}
                 {{template "navlink" (dict "P" .Path "Href" "/logins" "Icon" "logins" "Text" (t "nav.logins"))}}
                 {{template "navlink" (dict "P" .Path "Href" "/signups" "Icon" "signups" "Text" (t "nav.signups"))}}

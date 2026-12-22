@@ -4,13 +4,15 @@
 {{/* Проверка по номеру доступна всем, кому открыт раздел: сведения
      о партии сайт отдаёт про любую, и заходом в неё это не считается.
      А вот список партий аккаунта — рутовый. */}}
+{{if not .CurrentUser.IsRoot}}
 <div class="card">
     <div class="card-head">
         <h1>{{t "lobbysearch.title"}}</h1>
-        <div class="head-actions"><a class="button" href="/games/lobby">{{if .CurrentUser.IsRoot}}{{t "lobbywork.open"}}{{else}}{{t "lobbysearch.open"}}{{end}}</a></div>
+        <div class="head-actions"><a class="button" href="/games/lobby">{{t "lobbysearch.open"}}</a></div>
     </div>
     <p class="muted">{{t "lobbysearch.note"}}</p>
 </div>
+{{end}}
 
 <div class="card">
     <div class="card-head">

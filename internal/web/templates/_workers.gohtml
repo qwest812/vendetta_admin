@@ -1,0 +1,20 @@
+{{/* Общее для страниц «Поиск игр» и «Поиск игрока». */}}
+{{define "worker-switch"}}
+<form class="lang-form" method="post" action="{{.Action}}">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <input type="hidden" name="on" value="{{if .On}}0{{else}}1{{end}}">
+    <span>{{if .On}}{{t "coalitions.on"}}{{else}}{{t "coalitions.off"}}{{end}}</span>
+    <button type="submit" {{if .On}}class="danger"{{end}}>{{if .On}}{{t "lobby.stop"}}{{else}}{{t "lobby.start"}}{{end}}</button>
+</form>
+{{end}}
+
+{{define "worker-langs"}}
+<form class="lang-form" method="post" action="{{.Action}}">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <b>{{t "maptypes.langs"}}</b>
+    {{range .Langs}}
+        <label><input type="checkbox" name="lang" value="{{.Code}}" {{if .On}}checked{{end}}> {{.Name}}{{if .On}} <span class="muted">({{.Games}})</span>{{end}}</label>
+    {{end}}
+    <button type="submit">{{t "common.save"}}</button>
+</form>
+{{end}}

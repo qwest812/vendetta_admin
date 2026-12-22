@@ -92,6 +92,8 @@ type Server struct {
 	// партии по последнему опросу воркера.
 	mapTypes *repo.MapTypes
 	lobby    *supremacy.LobbySnapshot
+	// huntLobby — то же, но глазами поиска игроков: языки у него свои.
+	huntLobby *supremacy.LobbySnapshot
 	// lobbyLang — раздел лобби из .env: действует, пока рут не выбрал сам.
 	lobbyLang string
 	// telegramOn — настроен ли бот: без него воркеры пишут только в лог.
@@ -163,6 +165,8 @@ type Deps struct {
 	TelegramOn bool
 	// Lobby — открытые партии по последнему опросу воркера.
 	Lobby *supremacy.LobbySnapshot
+	// HuntLobby — лобби глазами поиска игроков.
+	HuntLobby *supremacy.LobbySnapshot
 	// LobbyLang — языковой раздел лобби по умолчанию.
 	LobbyLang string
 	// Health проверяет живость зависимостей для /healthz.
@@ -192,7 +196,7 @@ func NewServer(d Deps) (*Server, error) {
 		builds: d.BuildQueue, heroPlans: d.HeroPlans, market: d.Market,
 		health: d.Health, cookieSecure: d.CookieSecure, pages: tmpls,
 		trustedProxies: d.TrustedProxies, overviewRepo: d.Overview, snapshots: d.Snapshots,
-		provinces: d.Provinces, mapTypes: d.MapTypes, lobby: d.Lobby, lobbyLang: d.LobbyLang, telegramOn: d.TelegramOn,
+		provinces: d.Provinces, mapTypes: d.MapTypes, lobby: d.Lobby, huntLobby: d.HuntLobby, lobbyLang: d.LobbyLang, telegramOn: d.TelegramOn,
 	}
 	s.enemies = newRelationSection(s, d.Enemies, enemyWords)
 	s.friends = newRelationSection(s, d.Friends, friendWords)
@@ -336,19 +340,24 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /logins", root(http.HandlerFunc(s.loginsPage)))
 	mux.Handle("GET /signups", root(http.HandlerFunc(s.signupsPage)))
 	mux.Handle("POST /settings/coalitions", root(auth.VerifyCSRF(http.HandlerFunc(s.coalitionScanToggle))))
-	mux.Handle("POST /settings/lobby", root(auth.VerifyCSRF(http.HandlerFunc(s.lobbyWatchToggle))))
-	// Уведомления о новых партиях по типам карт. GET отдаёт только живые
-	// ячейки: таблица в «Настройках» обновляет ими остаток сама.
-	mux.Handle("GET /workers", root(http.HandlerFunc(s.workersLive)))
+	mux.Handle("POST /settings/lobby", root(auth.VerifyCSRF(s.workerSwitch(repo.SettingLobbyWatch, mapWorkersPage))))
+	// Воркеры лобби: «Поиск игр» и «Поиск игрока», у каждой страницы свои
+	// настройки. live — список, который страница перечитывает сама.
+	mux.Handle("GET /workers/maps", root(http.HandlerFunc(s.workerMaps)))
+	mux.Handle("GET /workers/maps/live", root(http.HandlerFunc(s.workerMapsLive)))
+	mux.Handle("POST /workers/maps/langs", root(auth.VerifyCSRF(s.workerLangs(repo.SettingLobbyLangs, mapWorkersPage))))
 	mux.Handle("POST /workers/maps", root(auth.VerifyCSRF(http.HandlerFunc(s.workerMapAdd))))
 	mux.Handle("POST /workers/maps/{id}/delete", root(auth.VerifyCSRF(http.HandlerFunc(s.workerMapDelete))))
-	mux.Handle("GET /workers/players", root(http.HandlerFunc(s.workerPlayerHints)))
+	mux.Handle("GET /workers/players", root(http.HandlerFunc(s.workerPlayers)))
+	mux.Handle("GET /workers/players/live", root(http.HandlerFunc(s.workerPlayersLive)))
+	mux.Handle("GET /workers/players/hints", root(http.HandlerFunc(s.workerPlayerHints)))
+	mux.Handle("POST /workers/players/langs", root(auth.VerifyCSRF(s.workerLangs(repo.SettingHuntLangs, playerWorkersPage))))
+	mux.Handle("POST /workers/players/watch", root(auth.VerifyCSRF(s.workerSwitch(repo.SettingHuntWatch, playerWorkersPage))))
 	mux.Handle("POST /workers/players", root(auth.VerifyCSRF(http.HandlerFunc(s.workerPlayerAdd))))
 	mux.Handle("POST /workers/players/{id}/delete", root(auth.VerifyCSRF(http.HandlerFunc(s.workerPlayerDelete))))
-	// Где искать игроков: галочка типа, все разом и языковые разделы лобби.
+	// На каких картах искать игроков: галочка типа и все разом.
 	mux.Handle("POST /settings/maptypes/{id}/hunt", root(auth.VerifyCSRF(http.HandlerFunc(s.mapTypeHunt))))
 	mux.Handle("POST /settings/maptypes/hunt", root(auth.VerifyCSRF(http.HandlerFunc(s.mapTypeHuntAll))))
-	mux.Handle("POST /settings/langs", root(auth.VerifyCSRF(http.HandlerFunc(s.lobbyLangsSet))))
 	mux.Handle("POST /settings/manual", root(auth.VerifyCSRF(http.HandlerFunc(s.manualDataToggle))))
 	mux.Handle("POST /settings/traits", root(manualCSRF(s.traitCreate)))
 	mux.Handle("POST /settings/traits/{id}", root(manualCSRF(s.traitUpdate)))

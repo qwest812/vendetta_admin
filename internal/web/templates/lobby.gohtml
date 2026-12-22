@@ -1,56 +1,12 @@
-{{define "title"}}{{if .Workers}}{{t "lobbywork.title"}}{{else}}{{t "lobbysearch.title"}}{{end}}{{end}}
+{{define "title"}}{{t "lobbysearch.title"}}{{end}}
 
 {{define "content"}}
 {{$f := .F}}
-{{/* Воркеры — только руту: на карту — столько уведомлений, сколько
-     заказано, на игрока — пока воркер не удалят. */}}
-{{if .Workers}}
-<div class="card" id="workers">
+<div class="card" id="search">
     <div class="card-head">
-        <h1>{{t "lobbywork.title"}}</h1>
+        <h1>{{t "lobbysearch.title"}}</h1>
         <div class="head-actions"><a class="button ghost" href="/games">{{t "nav.games"}}</a></div>
     </div>
-    <p class="muted">{{t "lobbywork.note"}}</p>
-    {{if not .TelegramOn}}<p class="error">{{t "lobbywork.notelegram"}}</p>{{end}}
-    {{template "lobby-status" .}}
-    {{if eq .WorkerErr "count"}}<p class="error">{{t "lobbywork.badcount" .MaxMapNotices}}</p>
-    {{else if eq .WorkerErr "player"}}<p class="error">{{t "lobbywork.badplayer"}}</p>
-    {{else if eq .WorkerErr "many"}}<p class="error">{{t "lobbywork.manyplayers"}}</p>{{end}}
-
-    <form class="row-form" method="post" action="/workers/maps">
-        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-        <label>
-            {{t "lobbywork.map"}}
-            <select name="map" required>
-                <option value="">{{t "lobbywork.map.pick"}}</option>
-                {{range .MapTypes}}{{if .Title}}<option value="{{.ID}}">{{.Title}} · {{speedmark .Speed}}</option>{{end}}{{end}}
-            </select>
-        </label>
-        <label class="narrow">
-            {{t "lobbywork.count"}}
-            <input type="number" name="notices" min="1" max="{{.MaxMapNotices}}" value="1" required>
-        </label>
-        <button type="submit">{{t "lobbywork.add"}}</button>
-    </form>
-
-    <form class="row-form" method="post" action="/workers/players">
-        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-        <label>
-            {{t "lobbywork.player"}}
-            <input type="text" name="player" list="worker-players" maxlength="100" required autocomplete="off"
-                   placeholder="{{t "lobbywork.player.hint"}}"
-                   hx-get="/workers/players" hx-trigger="input changed delay:300ms" hx-target="#worker-players" hx-swap="innerHTML">
-            <datalist id="worker-players"></datalist>
-        </label>
-        <button type="submit">{{t "lobbywork.add"}}</button>
-    </form>
-
-    {{template "workers-list" .}}
-</div>
-{{end}}
-
-<details class="card fold" id="search"{{if or (not .Workers) .Searching}} open{{end}}>
-    <summary>{{t "lobbysearch.title"}}</summary>
     <p class="muted">{{t "lobbysearch.note"}}</p>
     <form class="row-form" method="get" action="/games/lobby">
         <label>
@@ -71,7 +27,9 @@
         <button type="submit">{{t "lobbysearch.submit"}}</button>
         <a class="button ghost" href="/games/lobby">{{t "lobbysearch.reset"}}</a>
     </form>
-    {{if not .Workers}}{{template "lobby-status" .}}{{end}}
+    {{if not .On}}<p class="error">{{t "lobbysearch.off"}}</p>{{end}}
+    {{if .NoAccount}}<p class="error">{{t "lobbysearch.noaccount"}}</p>
+    {{else if .PollErr}}<p class="error">{{t "lobbysearch.failed"}}</p>{{end}}
     {{if .At.IsZero}}
         {{if and .On (not .NoAccount) (not .PollErr)}}<p class="muted">{{t "lobbysearch.nodata"}}</p>{{end}}
     {{else}}
@@ -106,140 +64,5 @@
     </div>
     {{else}}<p class="muted">{{t "lobbysearch.empty"}}</p>{{end}}
     {{end}}
-</details>
-
-{{if .Workers}}
-<details class="card fold" id="worker-settings">
-    <summary>{{t "lobbywork.settings"}}</summary>
-    <form class="lang-form" method="post" action="/settings/langs">
-        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-        <b>{{t "maptypes.langs"}}</b>
-        {{range .LobbyLangs}}
-            <label><input type="checkbox" name="lang" value="{{.Code}}" {{if .On}}checked{{end}}> {{.Name}}{{if .On}} <span class="muted">({{.Games}})</span>{{end}}</label>
-        {{end}}
-        <button type="submit">{{t "common.save"}}</button>
-    </form>
-    <p class="muted">{{t "maptypes.langs.note"}}</p>
-    <h2>{{t "lobbywork.huntmaps"}}</h2>
-    <div class="lang-form">
-        {{template "hunt-load" (dict "L" .HuntLoad "OOB" false)}}
-        <form method="post" action="/settings/maptypes/hunt">
-            <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-            <button class="ghost" type="submit" name="on" value="1">{{t "maptypes.hunt.all"}}</button>
-            <button class="ghost" type="submit" name="on" value="0">{{t "maptypes.hunt.none"}}</button>
-        </form>
-    </div>
-    <div class="lang-form">
-        {{range .MapTypes}}
-            <form method="post" action="/settings/maptypes/{{.ID}}/hunt"
-                  hx-post="/settings/maptypes/{{.ID}}/hunt" hx-trigger="change" hx-swap="none">
-                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                <label>{{template "maptype-hunt" (dict "T" . "OOB" false)}} {{if .Title}}{{.Title}}{{else}}—{{end}}{{if gt .Speed 1}} <span class="badge fast">{{speedmark .Speed}}</span>{{end}}</label>
-            </form>
-        {{end}}
-    </div>
-</details>
-{{template "lobby-switch" (dict "On" .On "CSRFToken" .CSRFToken)}}
-{{end}}
-{{end}}
-
-{{/* Почему лобби не опрашивается. Подробности отказа — только руту. */}}
-{{define "lobby-status"}}
-    {{if not .On}}<p class="error">{{t "lobbysearch.off"}}</p>{{end}}
-    {{if .NoAccount}}<p class="error">{{t "lobbysearch.noaccount"}}</p>
-    {{else if .PollErr}}<p class="error">{{t "lobbysearch.failed"}}{{if .CurrentUser.IsRoot}} {{.PollErr}}{{end}}</p>{{end}}
-{{end}}
-
-{{/* Список воркеров сам себя обновляет: остаток убывает на глазах. Полей
-     ввода внутри нет — стирать нечего. */}}
-{{define "workers-list"}}
-<div id="workers-list" hx-get="/workers" hx-trigger="every 10s [!document.hidden]" hx-swap="outerHTML">
-    {{if or .MapWorkers .Players}}
-    <div class="table-wrap">
-        <table class="stack">
-            <thead>
-            <tr>
-                <th>{{t "lobbywork.col.what"}}</th>
-                <th>{{t "maptypes.left"}}</th>
-                <th class="narrow"></th>
-            </tr>
-            </thead>
-            <tbody>
-            {{range .MapWorkers}}
-                <tr>
-                    <td data-label="">🗺 {{.Title}}{{if gt .Speed 1}} <span class="badge fast">{{speedmark .Speed}}</span>{{end}}</td>
-                    <td data-label="{{t "maptypes.left"}}">{{if .Remaining}}<b>{{.Remaining}}</b> / {{.Quota}}{{else}}<span class="badge done">{{t "lobbywork.done"}}</span>{{end}}</td>
-                    <td class="narrow" data-label="">
-                        <form method="post" action="/workers/maps/{{.ID}}/delete">
-                            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                            <button class="ghost" type="submit">{{t "common.delete"}}</button>
-                        </form>
-                    </td>
-                </tr>
-            {{end}}
-            {{range .Players}}
-                <tr>
-                    <td data-label="">👤 <span class="nick">{{if .Nickname}}{{.Nickname}}{{else}}—{{end}}</span> <span class="game-id">ID {{.SiteUserID}}</span></td>
-                    <td data-label="{{t "maptypes.left"}}"><span class="muted">{{t "lobbywork.forever"}}</span></td>
-                    <td class="narrow" data-label="">
-                        <form method="post" action="/workers/players/{{.ID}}/delete">
-                            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                            <button class="ghost" type="submit">{{t "common.delete"}}</button>
-                        </form>
-                    </td>
-                </tr>
-            {{end}}
-            </tbody>
-        </table>
-    </div>
-    {{else}}<p class="muted">{{t "lobbywork.empty"}}</p>{{end}}
-    {{if .Hits}}
-        <h2>{{t "hunt.hits"}}</h2>
-        <div class="table-wrap">
-            <table class="stack">
-                <tbody>
-                {{range .Hits}}
-                    <tr>
-                        <td data-label="">{{.Nickname}}{{if .Nation}} <span class="muted">· {{.Nation}}</span>{{end}}</td>
-                        <td data-label="{{t "games.col.game"}}">
-                            <a href="/games/{{.GameID}}">{{if .Title}}{{.Title}}{{else}}{{t "game.unnamed" .GameID}}{{end}}</a>
-                            <span class="game-id">ID {{.GameID}}</span>
-                        </td>
-                        <td class="muted nowrap" data-label="{{t "hunt.when"}}">{{datetime .FoundAt}}</td>
-                    </tr>
-                {{end}}
-                </tbody>
-            </table>
-        </div>
-    {{end}}
-</div>
-{{end}}
-
-{{define "worker-players"}}{{range .Found}}<option value="{{.}}"></option>{{end}}{{end}}
-
-{{/* Галочки «где искать игроков» и объём поиска. OOB — ответ htmx: каждая
-     сама находит своё место на странице по id. */}}
-{{define "maptype-hunt"}}<input type="checkbox" id="maptype-hunt-{{.T.ID}}" name="on" value="1" autocomplete="off"{{if .T.Hunt}} checked{{end}}{{if .OOB}} hx-swap-oob="true"{{end}}>{{end}}
-{{define "hunt-load"}}<span class="muted" id="hunt-load"{{if .OOB}} hx-swap-oob="true"{{end}}>{{t "maptypes.hunt.load" .L.Games .L.Total .L.Games}}</span>{{end}}
-{{define "maptypes-live"}}{{template "hunt-load" (dict "L" .HuntLoad "OOB" true)}}{{range .MapTypes}}{{template "maptype-hunt" (dict "T" . "OOB" true)}}{{end}}{{end}}
-
-{{/* Рубильник поиска новых партий в лобби. Возвращает сам себя. */}}
-{{define "lobby-switch"}}
-<div class="card" id="lobby">
-    <div class="card-head">
-        <h1>{{t "lobby.title"}}</h1>
-        <div class="head-actions">
-            <form method="post" action="/settings/lobby"
-                  hx-post="/settings/lobby" hx-target="#lobby" hx-swap="outerHTML">
-                <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-                <input type="hidden" name="on" value="{{if .On}}0{{else}}1{{end}}">
-                <button type="submit" {{if .On}}class="danger"{{end}}>
-                    {{if .On}}{{t "lobby.stop"}}{{else}}{{t "lobby.start"}}{{end}}
-                </button>
-            </form>
-        </div>
-    </div>
-    <p class="muted">{{t "lobby.note"}}</p>
-    <p class="muted">{{if .On}}{{t "coalitions.on"}}{{else}}{{t "coalitions.off"}}{{end}}</p>
 </div>
 {{end}}

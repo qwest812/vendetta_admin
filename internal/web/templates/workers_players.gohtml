@@ -1,0 +1,113 @@
+{{define "title"}}{{t "workplayers.title"}}{{end}}
+
+{{/* Поиск игрока: воркер пишет о каждой партии с игроком, пока его
+     не удалят. Настройки свои, с поиском игр не общие. */}}
+{{define "content"}}
+<div class="card" id="workers">
+    <h1>{{t "workplayers.title"}}</h1>
+    <p class="muted">{{t "workplayers.note"}}</p>
+    {{if not .TelegramOn}}<p class="error">{{t "lobbywork.notelegram"}}</p>{{end}}
+    {{if not .On}}<p class="error">{{t "workplayers.off"}}</p>{{end}}
+    {{if .NoAccount}}<p class="error">{{t "lobbysearch.noaccount"}}</p>
+    {{else if .PollErr}}<p class="error">{{t "workplayers.failed"}} {{.PollErr}}</p>{{end}}
+    {{if eq .WorkerErr "player"}}<p class="error">{{t "lobbywork.badplayer"}}</p>
+    {{else if eq .WorkerErr "many"}}<p class="error">{{t "lobbywork.manyplayers"}}</p>{{end}}
+
+    <form class="row-form" method="post" action="/workers/players">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <label>
+            {{t "lobbywork.player"}}
+            <input type="text" name="player" list="worker-players" maxlength="100" required autocomplete="off"
+                   placeholder="{{t "lobbywork.player.hint"}}"
+                   hx-get="/workers/players/hints" hx-trigger="input changed delay:300ms" hx-target="#worker-players" hx-swap="innerHTML">
+            <datalist id="worker-players"></datalist>
+        </label>
+        <button type="submit">{{t "lobbywork.add"}}</button>
+    </form>
+
+    {{template "player-workers" .}}
+</div>
+
+<div class="card" id="settings">
+    <h1>{{t "lobbywork.settings"}}</h1>
+    {{template "worker-switch" (dict "On" .On "Action" "/workers/players/watch" "CSRFToken" .CSRFToken)}}
+    {{template "worker-langs" (dict "Langs" .Langs "Action" "/workers/players/langs" "CSRFToken" .CSRFToken)}}
+    <h2>{{t "lobbywork.huntmaps"}}</h2>
+    <div class="lang-form">
+        {{template "hunt-load" (dict "L" .HuntLoad "OOB" false)}}
+        <form method="post" action="/settings/maptypes/hunt">
+            <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+            <button class="ghost" type="submit" name="on" value="1">{{t "maptypes.hunt.all"}}</button>
+            <button class="ghost" type="submit" name="on" value="0">{{t "maptypes.hunt.none"}}</button>
+        </form>
+    </div>
+    <div class="lang-form">
+        {{range .MapTypes}}
+            <form method="post" action="/settings/maptypes/{{.ID}}/hunt"
+                  hx-post="/settings/maptypes/{{.ID}}/hunt" hx-trigger="change" hx-swap="none">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <label>{{template "maptype-hunt" (dict "T" . "OOB" false)}} {{if .Title}}{{.Title}}{{else}}—{{end}}{{if gt .Speed 1}} <span class="badge fast">{{speedmark .Speed}}</span>{{end}}</label>
+            </form>
+        {{end}}
+    </div>
+</div>
+{{end}}
+
+{{define "player-workers"}}
+<div id="workers-list" hx-get="/workers/players/live" hx-trigger="every 10s [!document.hidden]" hx-swap="outerHTML">
+    {{if .Players}}
+    <div class="table-wrap">
+        <table class="stack">
+            <thead>
+            <tr>
+                <th>{{t "lobbywork.player"}}</th>
+                <th>{{t "maptypes.left"}}</th>
+                <th class="narrow"></th>
+            </tr>
+            </thead>
+            <tbody>
+            {{range .Players}}
+                <tr>
+                    <td data-label=""><span class="nick">{{if .Nickname}}{{.Nickname}}{{else}}—{{end}}</span> <span class="game-id">ID {{.SiteUserID}}</span></td>
+                    <td data-label="{{t "maptypes.left"}}"><span class="muted">{{t "lobbywork.forever"}}</span></td>
+                    <td class="narrow" data-label="">
+                        <form method="post" action="/workers/players/{{.ID}}/delete">
+                            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                            <button class="ghost" type="submit">{{t "common.delete"}}</button>
+                        </form>
+                    </td>
+                </tr>
+            {{end}}
+            </tbody>
+        </table>
+    </div>
+    {{else}}<p class="muted">{{t "workplayers.empty"}}</p>{{end}}
+    {{if .Hits}}
+        <h2>{{t "hunt.hits"}}</h2>
+        <div class="table-wrap">
+            <table class="stack">
+                <tbody>
+                {{range .Hits}}
+                    <tr>
+                        <td data-label="">{{.Nickname}}{{if .Nation}} <span class="muted">· {{.Nation}}</span>{{end}}</td>
+                        <td data-label="{{t "games.col.game"}}">
+                            <a href="/games/{{.GameID}}">{{if .Title}}{{.Title}}{{else}}{{t "game.unnamed" .GameID}}{{end}}</a>
+                            <span class="game-id">ID {{.GameID}}</span>
+                        </td>
+                        <td class="muted nowrap" data-label="{{t "hunt.when"}}">{{datetime .FoundAt}}</td>
+                    </tr>
+                {{end}}
+                </tbody>
+            </table>
+        </div>
+    {{end}}
+</div>
+{{end}}
+
+{{define "worker-players"}}{{range .Found}}<option value="{{.}}"></option>{{end}}{{end}}
+
+{{/* Галочки «где искать игроков» и объём поиска. OOB — ответ htmx: каждая
+     сама находит своё место на странице по id. */}}
+{{define "maptype-hunt"}}<input type="checkbox" id="maptype-hunt-{{.T.ID}}" name="on" value="1" autocomplete="off"{{if .T.Hunt}} checked{{end}}{{if .OOB}} hx-swap-oob="true"{{end}}>{{end}}
+{{define "hunt-load"}}<span class="muted" id="hunt-load"{{if .OOB}} hx-swap-oob="true"{{end}}>{{t "maptypes.hunt.load" .L.Games .L.Total .L.Games}}</span>{{end}}
+{{define "maptypes-live"}}{{template "hunt-load" (dict "L" .HuntLoad "OOB" true)}}{{range .MapTypes}}{{template "maptype-hunt" (dict "T" . "OOB" true)}}{{end}}{{end}}

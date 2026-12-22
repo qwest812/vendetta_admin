@@ -223,6 +223,22 @@ func (c *Client) OpenGames(ctx context.Context) ([]Game, error) {
 	return mergeLobbies(ctx, langs, c.openGamesIn)
 }
 
+// LobbyOf — тот же клиент, но со своим выбором языковых разделов лобби.
+type LobbyOf struct {
+	*Client
+	langs func(context.Context) []string
+}
+
+// WithLangs даёт клиента, который смотрит лобби в своих разделах.
+func (c *Client) WithLangs(langs func(context.Context) []string) LobbyOf {
+	return LobbyOf{Client: c, langs: langs}
+}
+
+// OpenGames — открытые партии выбранных разделов.
+func (l LobbyOf) OpenGames(ctx context.Context) ([]Game, error) {
+	return mergeLobbies(ctx, l.langs(ctx), l.openGamesIn)
+}
+
 func mergeLobbies(ctx context.Context, langs []string, fetch func(context.Context, string) ([]Game, error)) ([]Game, error) {
 	var out []Game
 	seen := make(map[string]bool)

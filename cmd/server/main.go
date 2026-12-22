@@ -74,7 +74,7 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	hunts := repo.NewHunts(pool)
 	mapTypes := repo.NewMapTypes(pool)
 	// Снимок лобби наполняет воркер, а читают страницы.
-	lobby := &supremacy.LobbySnapshot{}
+	lobby, huntLobby := &supremacy.LobbySnapshot{}, &supremacy.LobbySnapshot{}
 	provinceRepo := repo.NewProvinces(pool)
 
 	if err := seedRoot(ctx, log, users, cfg); err != nil {
@@ -88,16 +88,20 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	}
 
 	// Языковые разделы лобби выбирает рут; пока не выбрал — тот, что в .env.
-	lobbyLangs := func(ctx context.Context) []string {
-		langs, err := settings.LobbyLangs(ctx)
-		if err != nil {
-			log.Error("языки лобби", "err", err)
+	// У поиска игр и у поиска игроков выбор свой.
+	langsOf := func(key string) func(context.Context) []string {
+		return func(ctx context.Context) []string {
+			langs, err := settings.Langs(ctx, key)
+			if err != nil {
+				log.Error("языки лобби", "err", err)
+			}
+			if len(langs) == 0 {
+				return []string{cfg.S1914Lang}
+			}
+			return langs
 		}
-		if len(langs) == 0 {
-			return []string{cfg.S1914Lang}
-		}
-		return langs
 	}
+	lobbyLangs := langsOf(repo.SettingLobbyLangs)
 
 	// Клиент игры нужен и воркеру лобби, и рутовому разделу «Игры»,
 	// поэтому он один на приложение. Без S1914_USER остаётся пустым —
@@ -125,7 +129,7 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 		Health: pool.Ping, CookieSecure: cfg.CookieSecure,
 		TrustedProxies: cfg.TrustedProxies, Overview: repo.NewOverview(pool),
 		Snapshots: repo.NewClientSnapshots(pool), Provinces: provinceRepo,
-		MapTypes: mapTypes, Lobby: lobby, LobbyLang: cfg.S1914Lang, TelegramOn: cfg.TelegramToken != "",
+		MapTypes: mapTypes, Lobby: lobby, HuntLobby: huntLobby, LobbyLang: cfg.S1914Lang, TelegramOn: cfg.TelegramToken != "",
 	}
 	// Присваиваем только настроенного клиента: типизированный nil в интерфейсе
 	// на проверку `== nil` не отвечает, и раздел счёл бы аккаунт настроенным.
@@ -247,8 +251,10 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 
 		// Поиск игроков смотрит составы открытых партий лобби. Пока искать
 		// некого, в игру не ходит — только спрашивает свою базу.
-		hunter := supremacy.NewHunter(s1914, hunts, huntNotifier, cfg.S1914HuntEvery, log)
+		hunter := supremacy.NewHunter(s1914.WithLangs(langsOf(repo.SettingHuntLangs)), hunts, huntNotifier, cfg.S1914HuntEvery, log)
 		hunter.Limit(mapTypes)
+		hunter.Gate(settings)
+		hunter.Publish(huntLobby)
 		startAfter(ctx, 6*workerStagger, hunter.Run)
 	}
 

@@ -5,18 +5,18 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
 	"Vendetta_admin/internal/domain"
+	"Vendetta_admin/internal/repo"
+	"Vendetta_admin/internal/supremacy"
 )
 
 // Воркеры лобби — только руту. На карту: сообщить о стольких новых партиях,
 // сколько заказано (счётчик в supremacy_map_types). На игрока: сообщать
 // о каждой партии, где он появился, пока воркер не удалят.
-
-// workersPage — куда возвращаемся после любого действия.
-const workersPage = "/games/lobby"
 
 // playersHinted — сколько игроков подсказывать при вводе.
 const playersHinted = 10
@@ -28,53 +28,208 @@ var (
 	hintedPlayer = regexp.MustCompile(`^(.*) \(ID ([0-9]{1,12})\)$`)
 )
 
-// workerRows дополняет данные страницы списком воркеров.
-func (s *Server) workerRows(ctx context.Context, data map[string]any) error {
-	types, err := s.mapTypes.List(ctx)
-	if err != nil {
-		return err
-	}
-	var maps []domain.MapType
-	for _, t := range types {
-		if t.Quota > 0 {
-			maps = append(maps, t)
-		}
-	}
-	players, err := s.hunts.Targets(ctx)
-	if err != nil {
-		return err
-	}
-	hits, err := s.hunts.Hits(ctx, huntHitsShown)
-	if err != nil {
-		return err
-	}
-	data["MapWorkers"], data["Players"], data["Hits"] = maps, players, hits
-	return nil
+// Страницы у воркеров разные, и настройки у каждой свои.
+const (
+	mapWorkersPage    = "/workers/maps"
+	playerWorkersPage = "/workers/players"
+)
+
+// workersReady — есть ли где хранить воркеров.
+func (s *Server) workersReady() bool {
+	return s.mapTypes != nil && s.settings != nil && s.hunts != nil
 }
 
-// workersLive — свежий список для открытой страницы.
-func (s *Server) workersLive(w http.ResponseWriter, r *http.Request) {
-	data := map[string]any{}
-	if err := s.workerRows(r.Context(), data); err != nil {
+// mapWorkers — воркеры на карты: и работающие, и закончившие.
+func mapWorkers(types []domain.MapType) []domain.MapType {
+	var out []domain.MapType
+	for _, t := range types {
+		if t.Quota > 0 {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// workerMaps — страница «Поиск игр».
+func (s *Server) workerMaps(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	types, err := s.mapTypes.List(ctx)
+	if err != nil {
 		s.serverError(w, r, err)
 		return
 	}
-	s.renderPartial(w, r, "lobby", "workers-list", data)
+	on, err := s.settings.LobbyWatchEnabled(ctx)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	langs, err := s.lobbyLangRows(ctx, repo.SettingLobbyLangs, s.lobby)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	workers := mapWorkers(types)
+	// Список для выбора — по названию, а не «сначала активные».
+	slices.SortStableFunc(types, func(a, b domain.MapType) int { return strings.Compare(a.Title, b.Title) })
+	s.render(w, r, http.StatusOK, "workers_maps", map[string]any{
+		"MapWorkers": workers, "MapTypes": types, "Langs": langs, "On": on,
+		"NoAccount": s.games == nil, "PollErr": s.lobby.Err(), "TelegramOn": s.telegramOn,
+		"WorkerErr": r.URL.Query().Get("worker"), "MaxMapNotices": domain.MaxMapNotices,
+	})
 }
 
-func workersBack(w http.ResponseWriter, r *http.Request, fail string) {
-	to := workersPage
-	if fail != "" {
-		to += "?worker=" + fail
+// workerMapsLive — свежий список для открытой страницы.
+func (s *Server) workerMapsLive(w http.ResponseWriter, r *http.Request) {
+	types, err := s.mapTypes.List(r.Context())
+	if err != nil {
+		s.serverError(w, r, err)
+		return
 	}
-	http.Redirect(w, r, to+"#workers", http.StatusSeeOther)
+	s.renderPartial(w, r, "workers_maps", "map-workers", map[string]any{"MapWorkers": mapWorkers(types)})
+}
+
+// playerWorkers — кого ищем и где уже нашли.
+func (s *Server) playerWorkers(ctx context.Context) (map[string]any, error) {
+	players, err := s.hunts.Targets(ctx)
+	if err != nil {
+		return nil, err
+	}
+	hits, err := s.hunts.Hits(ctx, huntHitsShown)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"Players": players, "Hits": hits}, nil
+}
+
+// workerPlayers — страница «Поиск игрока».
+func (s *Server) workerPlayers(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	data, err := s.playerWorkers(ctx)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	rows, err := s.mapTypeRows(ctx)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	on, err := s.settings.HuntWatchEnabled(ctx)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	langs, err := s.lobbyLangRows(ctx, repo.SettingHuntLangs, s.huntLobby)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	slices.SortStableFunc(rows, func(a, b mapTypeRow) int { return strings.Compare(a.Title, b.Title) })
+	data["MapTypes"], data["HuntLoad"] = rows, huntLoadOf(rows)
+	data["Langs"], data["On"] = langs, on
+	data["NoAccount"], data["PollErr"] = s.games == nil, s.huntLobby.Err()
+	data["TelegramOn"] = s.telegramOn
+	data["WorkerErr"] = r.URL.Query().Get("worker")
+	s.render(w, r, http.StatusOK, "workers_players", data)
+}
+
+// workerPlayersLive — свежий список для открытой страницы.
+func (s *Server) workerPlayersLive(w http.ResponseWriter, r *http.Request) {
+	data, err := s.playerWorkers(r.Context())
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	s.renderPartial(w, r, "workers_players", "player-workers", data)
+}
+
+func workersBack(w http.ResponseWriter, r *http.Request, page, fail string) {
+	if fail != "" {
+		page += "?worker=" + fail
+	}
+	http.Redirect(w, r, page, http.StatusSeeOther)
+}
+
+// workerSwitch — рубильник одного из поисков, с записью в журнал.
+func (s *Server) workerSwitch(key, page string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		on := r.PostFormValue("on") == "1"
+		me := currentUser(r)
+		if err := s.settings.SetBool(r.Context(), key, on, me.ID); err != nil {
+			s.serverError(w, r, err)
+			return
+		}
+		s.log.Info("поиск в лобби переключён", "какой", key, "включён", on, "user_id", me.ID)
+		s.logAuditOn(r, key, "settings", 0, map[string]any{"on": on})
+		http.Redirect(w, r, page+"#settings", http.StatusSeeOther)
+	}
+}
+
+// lobbyLangRow — язык лобби: выбран ли и сколько партий дал последний опрос.
+type lobbyLangRow struct {
+	domain.LobbyLang
+	On    bool
+	Games int
+}
+
+func (s *Server) lobbyLangRows(ctx context.Context, key string, lobby *supremacy.LobbySnapshot) ([]lobbyLangRow, error) {
+	chosen, err := s.settings.Langs(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+	if len(chosen) == 0 && s.lobbyLang != "" {
+		chosen = []string{s.lobbyLang}
+	}
+	count := make(map[string]int)
+	games, _ := lobby.Games()
+	for _, g := range games {
+		count[g.LobbyLang()]++
+	}
+	var rows []lobbyLangRow
+	for _, l := range s.lobbyLangOptions() {
+		rows = append(rows, lobbyLangRow{LobbyLang: l, On: slices.Contains(chosen, l.Code), Games: count[l.Code]})
+	}
+	return rows, nil
+}
+
+// lobbyLangOptions — из чего выбирать: языки игры и тот, что задан в .env,
+// если его среди них нет.
+func (s *Server) lobbyLangOptions() []domain.LobbyLang {
+	out := slices.Clone(domain.LobbyLangs)
+	if s.lobbyLang != "" && !slices.ContainsFunc(out, func(l domain.LobbyLang) bool { return l.Code == s.lobbyLang }) {
+		out = append(out, domain.LobbyLang{Code: s.lobbyLang, Name: s.lobbyLang})
+	}
+	return out
+}
+
+// workerLangs запоминает языковые разделы одного из поисков. Ничего
+// не отмечено — возвращаемся к разделу из .env.
+func (s *Server) workerLangs(key, page string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "Форма не разобралась", http.StatusBadRequest)
+			return
+		}
+		var langs []string
+		for _, l := range s.lobbyLangOptions() {
+			if slices.Contains(r.PostForm["lang"], l.Code) {
+				langs = append(langs, l.Code)
+			}
+		}
+		if err := s.settings.SetLangs(r.Context(), key, langs, currentUser(r).ID); err != nil {
+			s.serverError(w, r, err)
+			return
+		}
+		s.logAuditOn(r, key, "settings", 0, map[string]any{"langs": strings.Join(langs, ",")})
+		http.Redirect(w, r, page+"#settings", http.StatusSeeOther)
+	}
 }
 
 // workerMapAdd ставит воркера на карту. Уже стоящий начинает счёт заново.
 func (s *Server) workerMapAdd(w http.ResponseWriter, r *http.Request) {
 	n, err := strconv.Atoi(strings.TrimSpace(r.PostFormValue("notices")))
 	if err != nil || n < 1 || n > domain.MaxMapNotices {
-		workersBack(w, r, "count")
+		workersBack(w, r, mapWorkersPage, "count")
 		return
 	}
 	s.setMapNotices(w, r, r.PostFormValue("map"), n)
@@ -101,7 +256,7 @@ func (s *Server) setMapNotices(w http.ResponseWriter, r *http.Request, rawID str
 		return
 	}
 	s.logAuditOn(r, "map_notices", "map_type", id, map[string]any{"notices": n})
-	workersBack(w, r, "")
+	workersBack(w, r, mapWorkersPage, "")
 }
 
 // parseWorkerPlayer понимает подсказку «ник (ID номер)» и голый номер.
@@ -141,7 +296,7 @@ func (s *Server) workerPlayerAdd(w http.ResponseWriter, r *http.Request) {
 	id, nick := parseWorkerPlayer(r.PostFormValue("player"))
 	if id == "" {
 		if nick == "" {
-			workersBack(w, r, "player")
+			workersBack(w, r, playerWorkersPage, "player")
 			return
 		}
 		found, err := s.players.Search(r.Context(), nick, searchLimit)
@@ -151,7 +306,7 @@ func (s *Server) workerPlayerAdd(w http.ResponseWriter, r *http.Request) {
 		}
 		p, fail := pickPlayer(found, nick)
 		if fail != "" {
-			workersBack(w, r, fail)
+			workersBack(w, r, playerWorkersPage, fail)
 			return
 		}
 		id, nick = p.GameID, p.Nickname
@@ -171,7 +326,7 @@ func (s *Server) workerPlayerAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.logAudit(r, "hunt.add", 0, map[string]any{"site_user_id": id, "nickname": nick})
-	workersBack(w, r, "")
+	workersBack(w, r, playerWorkersPage, "")
 }
 
 // workerPlayerDelete снимает воркера с игрока.
@@ -186,7 +341,7 @@ func (s *Server) workerPlayerDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.logAudit(r, "hunt.remove", id, map[string]any{"target": id})
-	workersBack(w, r, "")
+	workersBack(w, r, playerWorkersPage, "")
 }
 
 // workerPlayerHints подсказывает игроков из базы по мере ввода.
@@ -205,5 +360,5 @@ func (s *Server) workerPlayerHints(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	s.renderPartial(w, r, "lobby", "worker-players", map[string]any{"Found": hints})
+	s.renderPartial(w, r, "workers_players", "worker-players", map[string]any{"Found": hints})
 }

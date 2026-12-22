@@ -13,8 +13,8 @@ import (
 	"Vendetta_admin/internal/supremacy"
 )
 
-// mapTypeRow — строка таблицы уведомлений: тип и сколько таких партий
-// сейчас в лобби.
+// mapTypeRow — тип карты и сколько таких партий было в лобби, когда
+// игроков искали в последний раз.
 type mapTypeRow struct {
 	domain.MapType
 	InLobby int
@@ -25,7 +25,7 @@ func (s *Server) mapTypeRows(ctx context.Context) ([]mapTypeRow, error) {
 	if err != nil {
 		return nil, err
 	}
-	games, _ := s.lobby.Games()
+	games, _ := s.huntLobby.Games()
 	open := make(map[domain.MapTypeKey]int)
 	for _, g := range games {
 		open[g.MapType()]++
@@ -44,7 +44,7 @@ func (s *Server) mapTypesLive(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	s.renderPartial(w, r, "lobby", "maptypes-live", map[string]any{
+	s.renderPartial(w, r, "workers_players", "maptypes-live", map[string]any{
 		"MapTypes": rows, "HuntLoad": huntLoadOf(rows)})
 }
 
@@ -82,7 +82,7 @@ func (s *Server) mapTypeHunt(w http.ResponseWriter, r *http.Request) {
 	}
 	s.logAuditOn(r, "map_hunt", "map_type", id, map[string]any{"on": on})
 	if !hx(r) {
-		http.Redirect(w, r, "/games/lobby#worker-settings", http.StatusSeeOther)
+		http.Redirect(w, r, playerWorkersPage+"#settings", http.StatusSeeOther)
 		return
 	}
 	s.mapTypesLive(w, r)
@@ -96,65 +96,7 @@ func (s *Server) mapTypeHuntAll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.logAuditOn(r, "map_hunt_all", "settings", 0, map[string]any{"on": on})
-	http.Redirect(w, r, "/games/lobby#worker-settings", http.StatusSeeOther)
-}
-
-// lobbyLangRow — язык лобби: выбран ли и сколько партий дал последний опрос.
-type lobbyLangRow struct {
-	domain.LobbyLang
-	On    bool
-	Games int
-}
-
-func (s *Server) lobbyLangRows(ctx context.Context) ([]lobbyLangRow, error) {
-	chosen, err := s.settings.LobbyLangs(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if len(chosen) == 0 && s.lobbyLang != "" {
-		chosen = []string{s.lobbyLang}
-	}
-	count := make(map[string]int)
-	games, _ := s.lobby.Games()
-	for _, g := range games {
-		count[g.LobbyLang()]++
-	}
-	var rows []lobbyLangRow
-	for _, l := range s.lobbyLangOptions() {
-		rows = append(rows, lobbyLangRow{LobbyLang: l, On: slices.Contains(chosen, l.Code), Games: count[l.Code]})
-	}
-	return rows, nil
-}
-
-// lobbyLangOptions — из чего выбирать: языки игры и тот, что задан в .env,
-// если его среди них нет.
-func (s *Server) lobbyLangOptions() []domain.LobbyLang {
-	out := slices.Clone(domain.LobbyLangs)
-	if s.lobbyLang != "" && !slices.ContainsFunc(out, func(l domain.LobbyLang) bool { return l.Code == s.lobbyLang }) {
-		out = append(out, domain.LobbyLang{Code: s.lobbyLang, Name: s.lobbyLang})
-	}
-	return out
-}
-
-// lobbyLangsSet запоминает языковые разделы лобби. Ничего не отмечено —
-// возвращаемся к разделу из .env.
-func (s *Server) lobbyLangsSet(w http.ResponseWriter, r *http.Request) {
-	if err := r.ParseForm(); err != nil {
-		http.Error(w, "Форма не разобралась", http.StatusBadRequest)
-		return
-	}
-	var langs []string
-	for _, l := range s.lobbyLangOptions() {
-		if slices.Contains(r.PostForm["lang"], l.Code) {
-			langs = append(langs, l.Code)
-		}
-	}
-	if err := s.settings.SetLobbyLangs(r.Context(), langs, currentUser(r).ID); err != nil {
-		s.serverError(w, r, err)
-		return
-	}
-	s.logAuditOn(r, "lobby_langs", "settings", 0, map[string]any{"langs": strings.Join(langs, ",")})
-	http.Redirect(w, r, "/games/lobby#worker-settings", http.StatusSeeOther)
+	http.Redirect(w, r, playerWorkersPage+"#settings", http.StatusSeeOther)
 }
 
 // lobbyFilter — условия поиска карт. Нули означают «неважно».
@@ -211,9 +153,13 @@ type lobbyGame struct {
 	Started time.Time
 }
 
-// lobbySearch — поиск карт среди открытых партий лобби. Руту на той же
-// странице — рубильник опроса, языки и уведомления о новых картах.
+// lobbySearch — поиск карт среди открытых партий лобби. Руту
+// список не нужен: о новых партиях ему пишет бот.
 func (s *Server) lobbySearch(w http.ResponseWriter, r *http.Request) {
+	if currentUser(r).IsRoot() && s.workersReady() {
+		http.Redirect(w, r, mapWorkersPage, http.StatusSeeOther)
+		return
+	}
 	games, at := s.lobby.Games()
 	f := lobbyFilterFrom(r)
 
@@ -261,37 +207,9 @@ func (s *Server) lobbySearch(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	data := map[string]any{
+	s.render(w, r, http.StatusOK, "lobby", map[string]any{
 		"F": f, "Types": slices.Compact(types),
 		"Found": found, "Total": len(games), "At": at, "On": on,
 		"NoAccount": s.games == nil, "PollErr": s.lobby.Err(),
-		// Workers — показать ли управление воркерами; Searching — искали ли.
-		"Workers": false, "Searching": f != (lobbyFilter{}) || r.URL.Query().Has("type"),
-	}
-	if currentUser(r).IsRoot() && s.mapTypes != nil && s.settings != nil && s.hunts != nil {
-		rows, err := s.mapTypeRows(r.Context())
-		if err != nil {
-			s.serverError(w, r, err)
-			return
-		}
-		langs, err := s.lobbyLangRows(r.Context())
-		if err != nil {
-			s.serverError(w, r, err)
-			return
-		}
-		if err := s.workerRows(r.Context(), data); err != nil {
-			s.serverError(w, r, err)
-			return
-		}
-		// Список для выбора — по названию, а не «сначала активные».
-		slices.SortStableFunc(rows, func(a, b mapTypeRow) int { return strings.Compare(a.Title, b.Title) })
-		data["Workers"] = true
-		data["WorkerErr"] = r.URL.Query().Get("worker")
-		data["TelegramOn"] = s.telegramOn
-		data["MapTypes"] = rows
-		data["HuntLoad"] = huntLoadOf(rows)
-		data["LobbyLangs"] = langs
-		data["MaxMapNotices"] = domain.MaxMapNotices
-	}
-	s.render(w, r, http.StatusOK, "lobby", data)
+	})
 }

@@ -35,8 +35,12 @@ const (
 	// карточки. Выключенный рубильник их прячет и закрывает на запись,
 	// но ничего не удаляет — включённый обратно возвращает всё как было.
 	SettingManualData = "manual_data"
-	// SettingLobbyLangs — языковые разделы лобби через запятую.
+	// SettingLobbyLangs и SettingHuntLangs — языковые разделы лобби через
+	// запятую: для поиска игр и для поиска игроков, у каждого свои.
 	SettingLobbyLangs = "lobby_langs"
+	SettingHuntLangs  = "hunt_langs"
+	// SettingHuntWatch — идёт ли поиск игроков в лобби.
+	SettingHuntWatch = "hunt_watch"
 	// SettingS1914Session — подпись, которой админка ходит в Supremacy.
 	// Лежит здесь, а не в отдельной таблице: это одна строка на всю
 	// установку, ровно как переключатели рядом. Руками её никто не правит,
@@ -71,25 +75,31 @@ func (r *Settings) LobbyWatchEnabled(ctx context.Context) (bool, error) {
 	return r.Bool(ctx, SettingLobbyWatch, true)
 }
 
+// HuntWatchEnabled — идёт ли поиск игроков. По умолчанию да.
+func (r *Settings) HuntWatchEnabled(ctx context.Context) (bool, error) {
+	return r.Bool(ctx, SettingHuntWatch, true)
+}
+
 // ManualDataEnabled — открыты ли ручные разделы. По умолчанию да: пока
 // рубильник не трогали, админка работает как работала.
 func (r *Settings) ManualDataEnabled(ctx context.Context) (bool, error) {
 	return r.Bool(ctx, SettingManualData, true)
 }
 
-// LobbyLangs — какие языковые разделы лобби смотреть. Пусто — не выбирали.
-func (r *Settings) LobbyLangs(ctx context.Context) ([]string, error) {
+// Langs — какие языковые разделы лобби смотреть; key — SettingLobbyLangs
+// или SettingHuntLangs. Пусто — не выбирали.
+func (r *Settings) Langs(ctx context.Context, key string) ([]string, error) {
 	var v string
-	err := r.pool.QueryRow(ctx, `SELECT value FROM app_settings WHERE key = $1`, SettingLobbyLangs).Scan(&v)
+	err := r.pool.QueryRow(ctx, `SELECT value FROM app_settings WHERE key = $1`, key).Scan(&v)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
 	return domain.SplitLangs(v), err
 }
 
-// SetLobbyLangs запоминает выбранные языковые разделы.
-func (r *Settings) SetLobbyLangs(ctx context.Context, langs []string, by int64) error {
-	return r.set(ctx, SettingLobbyLangs, strings.Join(langs, ","), by)
+// SetLangs запоминает выбранные языковые разделы.
+func (r *Settings) SetLangs(ctx context.Context, key string, langs []string, by int64) error {
+	return r.set(ctx, key, strings.Join(langs, ","), by)
 }
 
 // SetBool переключает и запоминает, кто это сделал.

@@ -39,6 +39,11 @@ type HuntMaps interface {
 	HuntSkipped(ctx context.Context) (map[domain.MapTypeKey]bool, error)
 }
 
+// HuntSwitch — рубильник поиска игроков.
+type HuntSwitch interface {
+	HuntWatchEnabled(ctx context.Context) (bool, error)
+}
+
 // HuntNotifier — куда сообщать о находке. В бою это телеграм.
 type HuntNotifier interface {
 	NotifyHunt(ctx context.Context, hit domain.HuntHit, g Game) error
@@ -58,6 +63,8 @@ type Hunter struct {
 	notify HuntNotifier // nil — только в лог
 	log    *slog.Logger
 	maps   HuntMaps // nil — смотрим все карты
+	gate   HuntSwitch
+	lobby  *LobbySnapshot
 
 	every time.Duration
 	// pause — между запросами состава партий: торопиться некуда.
@@ -72,6 +79,13 @@ func NewHunter(c huntClient, store HuntStore, notify HuntNotifier, every time.Du
 
 // Limit ограничивает поиск отмеченными типами карт.
 func (h *Hunter) Limit(m HuntMaps) { h.maps = m }
+
+// Gate подключает рубильник.
+func (h *Hunter) Gate(s HuntSwitch) { h.gate = s }
+
+// Publish подключает снимок лобби: страница показывает по нему, сколько
+// партий было в прошлом проходе и чем он не удался.
+func (h *Hunter) Publish(l *LobbySnapshot) { h.lobby = l }
 
 // Run крутится до отмены контекста.
 func (h *Hunter) Run(ctx context.Context) {
@@ -93,6 +107,13 @@ func (h *Hunter) Run(ctx context.Context) {
 }
 
 func (h *Hunter) tick(ctx context.Context) error {
+	if h.gate != nil {
+		// Не прочитался — пропускаем проход: выключают поиск, когда сайт
+		// косится на аккаунт, и лишний обход тут хуже опоздания.
+		if on, err := h.gate.HuntWatchEnabled(ctx); err != nil || !on {
+			return err
+		}
+	}
 	// В лобби ходим только ради искомых рута. Врагов из личных списков
 	// отмечаем попутно, но ради них одних обход не затеваем: лишние
 	// запросы к сайту с общего аккаунта — повод для бана.
@@ -131,6 +152,9 @@ func (h *Hunter) tick(ctx context.Context) error {
 	}
 
 	open, err := h.client.OpenGames(ctx)
+	if h.lobby != nil && ctx.Err() == nil {
+		h.lobby.fail(err)
+	}
 	var partial *LobbyPartial
 	if errors.As(err, &partial) {
 		h.log.Warn("поиск игроков: лобби ответило не целиком", "err", err)
@@ -138,10 +162,18 @@ func (h *Hunter) tick(ctx context.Context) error {
 		return err
 	}
 	games := make([]Game, 0, len(open))
+	all := make([]Game, 0, len(open))
 	for _, g := range open {
-		if !skipped(g.Title) && !skip[g.MapType()] {
+		if skipped(g.Title) {
+			continue
+		}
+		all = append(all, g)
+		if !skip[g.MapType()] {
 			games = append(games, g)
 		}
+	}
+	if h.lobby != nil {
+		h.lobby.set(all, h.now())
 	}
 	for i, g := range games {
 		if ctx.Err() != nil {

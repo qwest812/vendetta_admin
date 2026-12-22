@@ -247,3 +247,37 @@ func TestHunterSkipsUntickedMaps(t *testing.T) {
 		t.Errorf("на отмеченной карте сообщений %d, ожидалось 1", len(notify.sent))
 	}
 }
+
+type stubHuntSwitch struct {
+	on  bool
+	err error
+}
+
+func (s stubHuntSwitch) HuntWatchEnabled(context.Context) (bool, error) { return s.on, s.err }
+
+// Выключенный поиск в лобби не ходит, включённый показывает странице,
+// сколько партий было в проходе.
+func TestHunterGate(t *testing.T) {
+	lobby := &fakeLobby{games: []Game{{GameID: "1", Title: "The Great War"}, {GameID: "2", Title: "[Tutorial] - X"}}}
+	store := &fakeHuntStore{targets: []domain.HuntTarget{{ID: 1, SiteUserID: "5"}}, seen: map[string]bool{}}
+	h := NewHunter(lobby, store, nil, 10*time.Minute, quietLog())
+	h.pause = 0
+	snap := &LobbySnapshot{}
+	h.Publish(snap)
+
+	h.Gate(stubHuntSwitch{on: false})
+	if err := h.tick(context.Background()); err != nil || lobby.lobbyed != 0 {
+		t.Fatalf("выключенный поиск: err=%v, походов %d", err, lobby.lobbyed)
+	}
+	h.Gate(stubHuntSwitch{on: true, err: errors.New("база лежит")})
+	if err := h.tick(context.Background()); err == nil || lobby.lobbyed != 0 {
+		t.Fatalf("рубильник не прочитался: err=%v, походов %d", err, lobby.lobbyed)
+	}
+	h.Gate(stubHuntSwitch{on: true})
+	if err := h.tick(context.Background()); err != nil || lobby.lobbyed != 1 {
+		t.Fatalf("включённый поиск: err=%v, походов %d", err, lobby.lobbyed)
+	}
+	if games, at := snap.Games(); len(games) != 1 || at.IsZero() {
+		t.Errorf("снимок прохода: партий %d, время %v", len(games), at)
+	}
+}

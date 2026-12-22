@@ -1,0 +1,75 @@
+{{define "title"}}{{t "workmaps.title"}}{{end}}
+
+{{/* Поиск игр: воркер на карту присылает столько новых партий, сколько
+     заказано. Настройки свои, с поиском игрока не общие. */}}
+{{define "content"}}
+<div class="card" id="workers">
+    <h1>{{t "workmaps.title"}}</h1>
+    <p class="muted">{{t "workmaps.note"}}</p>
+    {{if not .TelegramOn}}<p class="error">{{t "lobbywork.notelegram"}}</p>{{end}}
+    {{if not .On}}<p class="error">{{t "lobbysearch.off"}}</p>{{end}}
+    {{if .NoAccount}}<p class="error">{{t "lobbysearch.noaccount"}}</p>
+    {{else if .PollErr}}<p class="error">{{t "lobbysearch.failed"}} {{.PollErr}}</p>{{end}}
+    {{if eq .WorkerErr "count"}}<p class="error">{{t "lobbywork.badcount" .MaxMapNotices}}</p>{{end}}
+
+    <form class="row-form" method="post" action="/workers/maps">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <label>
+            {{t "lobbywork.map"}}
+            <select name="map" required>
+                <option value="">{{t "lobbywork.map.pick"}}</option>
+                {{range .MapTypes}}{{if .Title}}<option value="{{.ID}}">{{.Title}} · {{speedmark .Speed}}</option>{{end}}{{end}}
+            </select>
+        </label>
+        <label class="narrow">
+            {{t "lobbywork.count"}}
+            <input type="number" name="notices" min="1" max="{{.MaxMapNotices}}" value="1" required>
+        </label>
+        <button type="submit">{{t "lobbywork.add"}}</button>
+    </form>
+
+    {{template "map-workers" .}}
+</div>
+
+<div class="card" id="settings">
+    <h1>{{t "lobbywork.settings"}}</h1>
+    {{template "worker-switch" (dict "On" .On "Action" "/settings/lobby" "CSRFToken" .CSRFToken)}}
+    <p class="muted">{{t "lobby.note"}}</p>
+    {{template "worker-langs" (dict "Langs" .Langs "Action" "/workers/maps/langs" "CSRFToken" .CSRFToken)}}
+    <p class="muted">{{t "maptypes.langs.note"}}</p>
+</div>
+{{end}}
+
+{{/* Список сам себя обновляет: остаток убывает на глазах. Полей ввода
+     внутри нет — стирать нечего. */}}
+{{define "map-workers"}}
+<div id="workers-list" hx-get="/workers/maps/live" hx-trigger="every 10s [!document.hidden]" hx-swap="outerHTML">
+    {{if .MapWorkers}}
+    <div class="table-wrap">
+        <table class="stack">
+            <thead>
+            <tr>
+                <th>{{t "lobbywork.map"}}</th>
+                <th>{{t "maptypes.left"}}</th>
+                <th class="narrow"></th>
+            </tr>
+            </thead>
+            <tbody>
+            {{range .MapWorkers}}
+                <tr>
+                    <td data-label="">{{.Title}}{{if gt .Speed 1}} <span class="badge fast">{{speedmark .Speed}}</span>{{end}}</td>
+                    <td data-label="{{t "maptypes.left"}}">{{if .Remaining}}<b>{{.Remaining}}</b> / {{.Quota}}{{else}}<span class="badge done">{{t "lobbywork.done"}}</span>{{end}}</td>
+                    <td class="narrow" data-label="">
+                        <form method="post" action="/workers/maps/{{.ID}}/delete">
+                            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                            <button class="ghost" type="submit">{{t "common.delete"}}</button>
+                        </form>
+                    </td>
+                </tr>
+            {{end}}
+            </tbody>
+        </table>
+    </div>
+    {{else}}<p class="muted">{{t "workmaps.empty"}}</p>{{end}}
+</div>
+{{end}}

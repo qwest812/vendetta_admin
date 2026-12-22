@@ -1496,7 +1496,3 @@ form.htmx-request button { opacity: .5; pointer-events: none; cursor: progress; 
 
 .lang-form { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 10px 0; }
 .lang-form label { display: inline-flex; gap: 6px; align-items: center; margin: 0; }
-
-/* Сворачиваемая карточка: поиск и настройки под списком воркеров. */
-.fold > summary { cursor: pointer; font-size: 18px; font-weight: 600; }
-.fold[open] > summary { margin-bottom: 12px; }
