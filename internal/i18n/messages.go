@@ -1166,8 +1166,9 @@ var messages = map[string]entry{
 
 	// --- уведомления по типам карт (только руту) и поиск карт в лобби ---
 	"maptypes.title":   {ru: "Уведомления о новых картах", en: "New map notifications"},
-	"maptypes.note":    {ru: "Поставьте напротив типа карты, о скольких новых партиях сообщить в телеграм. Считаются партии, появившиеся после сохранения; о каждой пишем один раз, и остаток убывает. На нуле бот об этом типе молчит, пока не поставите число снова. Новые типы карт появляются в списке сами, с нулём.", en: "Set how many new games of each map type to announce in Telegram. Only games that appear after saving count; each is announced once and the remainder goes down. At zero the bot stays silent about that type until you set a number again. New map types join the list on their own, starting at zero."},
+	"maptypes.note":    {ru: "Поставьте напротив типа карты, о скольких новых партиях сообщить в телеграм. Считаются партии, появившиеся после сохранения; о каждой пишем один раз, и остаток убывает. На нуле бот об этом типе молчит, пока не поставите число снова. В списке все карты игры; партии, созданные игроками, считаются по своей карте. Если игра добавит новую карту, она появится здесь сама, с нулём.", en: "Set how many new games of each map type to announce in Telegram. Only games that appear after saving count; each is announced once and the remainder goes down. At zero the bot stays silent about that type until you set a number again. The list holds every map in the game; games created by players count towards their map. If the game adds a new map, it joins the list on its own, starting at zero."},
 	"maptypes.type":    {ru: "Тип карты", en: "Map type"},
+	"speed.normal":     {ru: "обычная", en: "normal"},
 	"maptypes.speed":   {ru: "Скорость", en: "Speed"},
 	"maptypes.inlobby": {ru: "В лобби", en: "In lobby"},
 	"maptypes.left":    {ru: "Осталось", en: "Left"},

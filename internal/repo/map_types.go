@@ -35,12 +35,7 @@ func (r *MapTypes) Sync(ctx context.Context, types []domain.MapType, at time.Tim
 	if len(types) == 0 {
 		return nil, nil
 	}
-	titles := make([]string, len(types))
-	speeds := make([]int32, len(types))
-	scenarios := make([]string, len(types))
-	for i, t := range types {
-		titles[i], speeds[i], scenarios[i] = t.Title, int32(t.Speed), t.ScenarioID
-	}
+	titles, speeds, scenarios := typeArrays(types)
 	return scanMapTypes(r.pool.Query(ctx,
 		`INSERT INTO supremacy_map_types (title, speed, scenario_id, first_seen, last_seen)
 		 SELECT u.title, u.speed, u.scenario_id, $4::timestamptz, $4::timestamptz
@@ -49,6 +44,28 @@ func (r *MapTypes) Sync(ctx context.Context, types []domain.MapType, at time.Tim
 		     scenario_id = EXCLUDED.scenario_id,
 		     last_seen = EXCLUDED.last_seen
 		 RETURNING `+mapTypeColumns, titles, speeds, scenarios, at))
+}
+
+// typeArrays раскладывает типы по столбцам для unnest.
+func typeArrays(types []domain.MapType) (titles []string, speeds []int32, scenarios []string) {
+	for _, t := range types {
+		titles = append(titles, t.Title)
+		speeds = append(speeds, int32(t.Speed))
+		scenarios = append(scenarios, t.ScenarioID)
+	}
+	return titles, speeds, scenarios
+}
+
+// Seed заводит карты справочника. Уже известные не трогает: у них свои
+// счётчики и галочки.
+func (r *MapTypes) Seed(ctx context.Context, types []domain.MapType) error {
+	titles, speeds, scenarios := typeArrays(types)
+	_, err := r.pool.Exec(ctx,
+		`INSERT INTO supremacy_map_types (title, speed, scenario_id, first_seen, last_seen)
+		 SELECT u.title, u.speed, u.scenario_id, now(), now()
+		   FROM unnest($1::text[], $2::int[], $3::text[]) AS u (title, speed, scenario_id)
+		 ON CONFLICT (title, speed) DO NOTHING`, titles, speeds, scenarios)
+	return err
 }
 
 // Spend списывает одно уведомление и говорит, сколько осталось. Ниже нуля
@@ -109,8 +126,13 @@ func (r *MapTypes) HuntSkipped(ctx context.Context) (map[domain.MapTypeKey]bool,
 
 // Forget убирает типы, которых давно нет в лобби и о которых не ждут вестей.
 // Снятую галочку поиска бережёт: вернись тип в лобби, она встала бы снова.
+// Карты справочника остаются всегда.
 func (r *MapTypes) Forget(ctx context.Context, before time.Time) (int64, error) {
+	titles, speeds, _ := typeArrays(domain.CatalogTypes())
 	tag, err := r.pool.Exec(ctx,
-		`DELETE FROM supremacy_map_types WHERE last_seen < $1 AND remaining = 0 AND hunt`, before)
+		`DELETE FROM supremacy_map_types t
+		  WHERE last_seen < $1 AND remaining = 0 AND hunt
+		    AND NOT EXISTS (SELECT 1 FROM unnest($2::text[], $3::int[]) AS c (title, speed)
+		                     WHERE c.title = t.title AND c.speed = t.speed)`, before, titles, speeds)
 	return tag.RowsAffected(), err
 }

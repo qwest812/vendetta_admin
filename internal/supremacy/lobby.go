@@ -8,9 +8,15 @@ import (
 	"Vendetta_admin/internal/domain"
 )
 
-// MapType — к какому типу карт относится партия.
+// MapType — к какому типу карт относится партия. Карту узнаём по номеру
+// сценария: партию игрока («Game of LilDark», «Spiel von …») название
+// с картой не связывает. Нет в справочнике — остаётся название.
 func (g Game) MapType() domain.MapTypeKey {
-	return domain.MapTypeKey{Title: domain.MapTypeTitle(g.Title), Speed: int(math.Round(g.Speed()))}
+	title, ok := domain.CatalogTitle(g.ScenarioID)
+	if !ok {
+		title = domain.MapTypeTitle(g.Title)
+	}
+	return domain.MapTypeKey{Title: title, Speed: int(math.Round(g.Speed()))}
 }
 
 // LobbySnapshot — открытые партии по последнему опросу воркера. Страницы

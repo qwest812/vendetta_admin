@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"slices"
@@ -188,7 +189,8 @@ func (s *Server) lobbyLangsSet(w http.ResponseWriter, r *http.Request) {
 
 // lobbyFilter — условия поиска карт. Нули означают «неважно».
 type lobbyFilter struct {
-	Title string
+	// Type — карта вместе со скоростью: одно название бывает и x2, и x4.
+	Type  domain.MapTypeKey
 	Speed int
 	Slots int
 	Day   int
@@ -204,12 +206,19 @@ func lobbyFilterFrom(r *http.Request) lobbyFilter {
 		}
 		return n
 	}
-	return lobbyFilter{Title: q.Get("type"), Speed: num("speed"), Slots: num("slots"), Day: num("day")}
+	f := lobbyFilter{Speed: num("speed"), Slots: num("slots"), Day: num("day")}
+	// «4|[Speed] - The Great War» — так карту отдаёт список на странице.
+	if speed, title, ok := strings.Cut(q.Get("type"), "|"); ok && title != "" {
+		if n, err := strconv.Atoi(speed); err == nil && n > 0 {
+			f.Type = domain.MapTypeKey{Title: title, Speed: n}
+		}
+	}
+	return f
 }
 
 func (f lobbyFilter) match(g supremacy.Game) bool {
 	key := g.MapType()
-	if (f.Title != "" && key.Title != f.Title) || (f.Speed > 0 && key.Speed != f.Speed) {
+	if (f.Type.Title != "" && key != f.Type) || (f.Speed > 0 && key.Speed != f.Speed) {
 		return false
 	}
 	// Числа игра шлёт строками и не всегда: без числа условие не выполнено.
@@ -238,22 +247,22 @@ func (s *Server) lobbySearch(w http.ResponseWriter, r *http.Request) {
 	games, at := s.lobby.Games()
 	f := lobbyFilterFrom(r)
 
-	var titles []string
+	var types []domain.MapTypeKey
 	var speeds []int
 	var found []lobbyGame
 	for _, g := range games {
 		key := g.MapType()
 		if key.Title != "" {
-			titles = append(titles, key.Title)
+			types = append(types, key)
 		}
 		speeds = append(speeds, key.Speed)
 		if f.match(g) {
 			found = append(found, lobbyGame{Game: g, SpeedX: key.Speed, Started: g.Started()})
 		}
 	}
-	// Пока опроса не было (перезапуск, отказ игры), выбирать предлагаем
-	// из типов, что помнит база: пустые списки выглядят поломкой.
-	if len(games) == 0 && s.mapTypes != nil {
+	// Выбирать предлагаем из всех известных карт, а не только из тех, что
+	// открыты сейчас: список не должен зависеть от последнего опроса.
+	if s.mapTypes != nil {
 		known, err := s.mapTypes.List(r.Context())
 		if err != nil {
 			s.serverError(w, r, err)
@@ -261,20 +270,22 @@ func (s *Server) lobbySearch(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, t := range known {
 			if t.Title != "" {
-				titles = append(titles, t.Title)
+				types = append(types, t.MapTypeKey)
 			}
 			speeds = append(speeds, t.Speed)
 		}
 	}
 	// Выбранного типа в лобби могло уже не остаться, но из списка он
 	// пропасть не должен: иначе форма молча показала бы «любая».
-	if f.Title != "" {
-		titles = append(titles, f.Title)
+	if f.Type.Title != "" {
+		types = append(types, f.Type)
 	}
 	if f.Speed > 0 {
 		speeds = append(speeds, f.Speed)
 	}
-	slices.Sort(titles)
+	slices.SortFunc(types, func(a, b domain.MapTypeKey) int {
+		return cmp.Or(strings.Compare(a.Title, b.Title), a.Speed-b.Speed)
+	})
 	slices.Sort(speeds)
 	// Свежие сверху: вступать интереснее в начавшиеся недавно.
 	slices.SortStableFunc(found, func(a, b lobbyGame) int { return b.Started.Compare(a.Started) })
@@ -288,7 +299,7 @@ func (s *Server) lobbySearch(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.render(w, r, http.StatusOK, "lobby", map[string]any{
-		"F": f, "Titles": slices.Compact(titles), "Speeds": slices.Compact(speeds),
+		"F": f, "Types": slices.Compact(types), "Speeds": slices.Compact(speeds),
 		"Found": found, "Total": len(games), "At": at, "On": on,
 		"NoAccount": s.games == nil, "PollErr": s.lobby.Err(),
 	})

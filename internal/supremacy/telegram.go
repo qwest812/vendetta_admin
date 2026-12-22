@@ -121,7 +121,7 @@ func telegramText(g Game, link string) string {
 	var b strings.Builder
 	b.WriteString("🎮 <b>")
 	b.WriteString(escapeHTML(g.Title))
-	b.WriteString("</b>\n")
+	b.WriteString("</b>" + speedMark(g) + "\n")
 
 	// Числа игра отдаёт строками и на некоторых играх часть полей пустая —
 	// показываем только то, что реально пришло.
@@ -154,7 +154,7 @@ func huntText(hit domain.HuntHit, g Game, link string) string {
 	b.WriteString(escapeHTML(hit.Nickname))
 	b.WriteString("</b> в партии <b>")
 	b.WriteString(escapeHTML(g.Title))
-	b.WriteString("</b>\n")
+	b.WriteString("</b>" + speedMark(g) + "\n")
 
 	var parts []string
 	if hit.Nation != "" {
@@ -175,6 +175,14 @@ func huntText(hit domain.HuntHit, g Game, link string) string {
 	}
 	fmt.Fprintf(&b, `<a href="%s">открыть</a> · id %s`, escapeHTML(link), escapeHTML(g.GameID))
 	return b.String()
+}
+
+// speedMark — пометка ускоренной партии. У обычной её нет.
+func speedMark(g Game) string {
+	if speed := g.MapType().Speed; speed > 1 {
+		return fmt.Sprintf(" · ⚡ x%d", speed)
+	}
+	return ""
 }
 
 // escapeHTML экранирует то и только то, что требует режим HTML у телеграма.

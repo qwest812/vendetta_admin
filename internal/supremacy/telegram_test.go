@@ -178,3 +178,14 @@ func TestTelegramTextSkipsEmptyFields(t *testing.T) {
 		}
 	}
 }
+
+// Скорость видна в сообщении: по «Game of …» её не угадать.
+func TestTelegramSpeedMark(t *testing.T) {
+	fast := telegramText(Game{GameID: "1", Title: "Game of X", TimeScale: 0.25}, PlayURL(testUserID))
+	if !strings.Contains(fast, "<b>Game of X</b> · ⚡ x4\n") {
+		t.Errorf("нет пометки скорости: %q", fast)
+	}
+	if plain := telegramText(Game{GameID: "1", Title: "Game of X", TimeScale: 1}, PlayURL(testUserID)); strings.Contains(plain, "⚡") {
+		t.Errorf("обычная партия помечена ускоренной: %q", plain)
+	}
+}

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -78,6 +79,12 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 
 	if err := seedRoot(ctx, log, users, cfg); err != nil {
 		return err
+	}
+
+	// Список карт есть сразу, не дожидаясь опроса лобби и даже без
+	// игрового аккаунта.
+	if err := mapTypes.Seed(ctx, domain.CatalogTypes()); err != nil {
+		return fmt.Errorf("справочник карт: %w", err)
 	}
 
 	// Языковые разделы лобби выбирает рут; пока не выбрал — тот, что в .env.

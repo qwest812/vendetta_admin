@@ -16,8 +16,8 @@ import (
 func TestLobbyFilter(t *testing.T) {
 	g := supremacy.Game{Title: "The Great War", OpenSlots: "10", DayOfGame: "3"}
 	for query, want := range map[string]bool{
-		"": true, "type=The+Great+War&speed=1&slots=10&day=3": true,
-		"type=Europe": false, "speed=4": false, "slots=11": false, "day=2": false,
+		"": true, "type=1|The+Great+War&speed=1&slots=10&day=3": true, "type=4|The+Great+War": false,
+		"type=1|Europe": false, "type=мусор": true, "speed=4": false, "slots=11": false, "day=2": false,
 		"slots=abc": true,
 	} {
 		f := lobbyFilterFrom(httptest.NewRequest("GET", "/games/lobby?"+query, nil))
@@ -63,15 +63,15 @@ func TestMapTypesRender(t *testing.T) {
 		"MapTypes": rows, "MapTypesOn": true, "MaxMapNotices": 1000, "CSRFToken": "x", "HuntLoad": huntLoad{},
 		"LobbyLangs": []lobbyLangRow{{LobbyLang: domain.LobbyLangs[0], On: true, Games: 3}},
 		"MapsTotal":  0, "MapDays": 14}, `action="/settings/maptypes/7"`, "every 10s", "The Great War",
-		`action="/settings/maptypes/7/hunt"`, `value="ru" checked`, `action="/settings/langs"`)
+		`action="/settings/maptypes/7/hunt"`, `<span class="badge fast">⚡ x4</span>`, `value="ru" checked`, `action="/settings/langs"`)
 	if strings.Contains(page, "hx-swap-oob") {
 		t.Error("на самой странице метки обновления быть не должно")
 	}
 	game := supremacy.Game{GameID: "111", Title: "The Great War", OpenSlots: "9"}
 	render("lobby", "content", map[string]any{
-		"F": lobbyFilter{Title: "The Great War"}, "Titles": []string{"The Great War"}, "Speeds": []int{1},
+		"F": lobbyFilter{Type: domain.MapTypeKey{Title: "The Great War", Speed: 4}}, "Types": []domain.MapTypeKey{{Title: "The Great War", Speed: 1}, {Title: "The Great War", Speed: 4}}, "Speeds": []int{1, 4},
 		"Found": []lobbyGame{{Game: game, SpeedX: 1}}, "Total": 3, "At": time.Now(), "On": true, "CurrentUser": &domain.User{Role: domain.RoleRoot},
-	}, `href="/games/111"`, "Найдено: 1 из 3", `value="The Great War" selected`)
+	}, `href="/games/111"`, "Найдено: 1 из 3", `value="4|The Great War" selected>The Great War · ⚡ x4<`, "The Great War · обычная")
 }
 
 func TestHuntLoad(t *testing.T) {

@@ -49,6 +49,12 @@ func TestLobbyLive(t *testing.T) {
 			seen[g.GameID] = true
 			fresh++
 			key := g.MapType()
+			if title, ok := domain.CatalogTitle(g.ScenarioID); !ok || title != g.Title {
+				t.Logf("  сценарий %s (в справочнике %v): %q -> %q x%d", g.ScenarioID, ok, g.Title, key.Title, key.Speed)
+			}
+			if !skipped(g.Title) && !slices.ContainsFunc(domain.CatalogTypes(), func(m domain.MapType) bool { return m.MapTypeKey == key }) {
+				t.Logf("  НЕТ В СПИСКЕ: %+v сценарий %s", key, g.ScenarioID)
+			}
 			types[key]++
 			if scenarios[key] == nil {
 				scenarios[key] = map[string]int{}

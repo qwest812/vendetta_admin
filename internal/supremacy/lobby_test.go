@@ -184,3 +184,17 @@ func TestWatcherNewLanguageStartsQuietly(t *testing.T) {
 		}
 	}
 }
+
+// Партия игрока относится к карте, на которой открыта, на любом языке.
+func TestMapTypeByScenario(t *testing.T) {
+	for _, tt := range []struct{ title, scenario, want string }{
+		{"Spiel von LilDark", "52", "The Great War"},
+		{"Game of LilDark", "13243", "Shattered America"},
+		{"Game of LilDark", "999999", "Game of …"},
+		{"New Map", "999999", "New Map"},
+	} {
+		if got := (Game{Title: tt.title, ScenarioID: tt.scenario}).MapType(); got.Title != tt.want || got.Speed != 1 {
+			t.Errorf("%q (%s): %+v, ожидалось %q", tt.title, tt.scenario, got, tt.want)
+		}
+	}
+}

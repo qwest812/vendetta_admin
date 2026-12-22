@@ -40,6 +40,13 @@ func funcsFor(l i18n.Lang) template.FuncMap {
 		"otherLangs": func() []i18n.Lang { return otherLangs(l) },
 		// Формат даты — часть перевода: русский и английский пишут её
 		// по-разному, и подставлять один в оба было бы небрежностью.
+		// speedmark — пометка скорости карты: обычная или во сколько раз быстрее.
+		"speedmark": func(speed int) string {
+			if speed <= 1 {
+				return l.T("speed.normal")
+			}
+			return "⚡ x" + strconv.Itoa(speed)
+		},
 		"datetime": func(t time.Time) string { return t.Local().Format(l.T("format.datetime")) },
 		// Дата без времени: в счёте по дням час ни к чему.
 		"date": func(t time.Time) string { return t.Local().Format(l.T("format.date")) },

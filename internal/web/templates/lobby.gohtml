@@ -13,14 +13,14 @@
             {{t "maptypes.type"}}
             <select name="type">
                 <option value="">{{t "lobbysearch.any"}}</option>
-                {{range .Titles}}<option value="{{.}}" {{if eq . $f.Title}}selected{{end}}>{{.}}</option>{{end}}
+                {{range .Types}}<option value="{{.Speed}}|{{.Title}}" {{if eq . $f.Type}}selected{{end}}>{{.Title}} · {{speedmark .Speed}}</option>{{end}}
             </select>
         </label>
         <label class="narrow">
             {{t "maptypes.speed"}}
             <select name="speed">
                 <option value="">{{t "lobbysearch.any"}}</option>
-                {{range .Speeds}}<option value="{{.}}" {{if eq . $f.Speed}}selected{{end}}>x{{.}}</option>{{end}}
+                {{range .Speeds}}<option value="{{.}}" {{if eq . $f.Speed}}selected{{end}}>{{speedmark .}}</option>{{end}}
             </select>
         </label>
         <label>
@@ -64,7 +64,7 @@
                         <a class="nick" href="/games/{{.GameID}}">{{if .Title}}{{.Title}}{{else}}{{t "game.unnamed" .GameID}}{{end}}</a>
                         <span class="game-id">ID {{.GameID}}</span>
                     </td>
-                    <td data-label="{{t "maptypes.speed"}}">x{{.SpeedX}}</td>
+                    <td data-label="{{t "maptypes.speed"}}">{{if gt .SpeedX 1}}<span class="badge fast">{{speedmark .SpeedX}}</span>{{else}}<span class="muted">{{speedmark .SpeedX}}</span>{{end}}</td>
                     <td data-label="{{t "lobbysearch.col.free"}}">{{.OpenSlots}}</td>
                     <td data-label="{{t "clans.col.players"}}">{{.NrOfPlayers}}</td>
                     <td data-label="{{t "games.col.day"}}">{{.DayOfGame}}</td>
