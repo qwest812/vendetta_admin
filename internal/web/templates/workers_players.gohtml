@@ -6,7 +6,7 @@
 <div class="card" id="workers">
     <h1>{{t "workplayers.title"}}</h1>
     <p class="muted">{{t "workplayers.note"}}</p>
-    {{if not .TelegramOn}}<p class="error">{{t "lobbywork.notelegram"}}</p>{{end}}
+    {{template "telegram-status" .Telegram}}
     {{if not .On}}<p class="error">{{t "workplayers.off"}}</p>{{end}}
     {{if .NoAccount}}<p class="error">{{t "lobbysearch.noaccount"}}</p>
     {{else if .PollErr}}<p class="error">{{t "workplayers.failed"}} {{.PollErr}}</p>{{end}}

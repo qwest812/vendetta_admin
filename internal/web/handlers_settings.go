@@ -83,8 +83,15 @@ func (s *Server) renderSettings(w http.ResponseWriter, r *http.Request, status i
 		return
 	}
 
+	telegram, err := s.telegramCard(r.Context())
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+
 	s.render(w, r, status, "settings", map[string]any{
-		"Traits": traits, "Usage": usage, "Kinds": domain.TraitKinds,
+		"Telegram": telegram,
+		"Traits":   traits, "Usage": usage, "Kinds": domain.TraitKinds,
 		"Coalitions": coalitions, "Heroes": heroes,
 		"Maps": maps, "MapDays": int(mapStatsSpan.Hours() / 24),
 		"MapsTotal": mapsTotal(maps), "Error": errMsg,

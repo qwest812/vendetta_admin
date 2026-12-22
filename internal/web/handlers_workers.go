@@ -73,7 +73,7 @@ func (s *Server) workerMaps(w http.ResponseWriter, r *http.Request) {
 	slices.SortStableFunc(types, func(a, b domain.MapType) int { return strings.Compare(a.Title, b.Title) })
 	s.render(w, r, http.StatusOK, "workers_maps", map[string]any{
 		"MapWorkers": workers, "MapTypes": types, "Langs": langs, "On": on,
-		"NoAccount": s.games == nil, "PollErr": s.lobby.Err(), "TelegramOn": s.telegramOn,
+		"NoAccount": s.games == nil, "PollErr": s.lobby.Err(), "Telegram": s.telegramState(ctx),
 		"WorkerErr": r.URL.Query().Get("worker"), "MaxMapNotices": domain.MaxMapNotices,
 	})
 }
@@ -128,7 +128,7 @@ func (s *Server) workerPlayers(w http.ResponseWriter, r *http.Request) {
 	data["MapTypes"] = types
 	data["Langs"], data["On"] = langs, on
 	data["NoAccount"], data["PollErr"] = s.games == nil, s.huntLobby.Err()
-	data["TelegramOn"] = s.telegramOn
+	data["Telegram"] = s.telegramState(ctx)
 	data["WorkerErr"] = r.URL.Query().Get("worker")
 	s.render(w, r, http.StatusOK, "workers_players", data)
 }

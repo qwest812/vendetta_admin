@@ -6,6 +6,10 @@
     <p class="muted">{{t "settings.note"}}</p>
 </div>
 
+{{with .Telegram}}
+    {{template "telegram-card" (dict "T" . "CSRFToken" $.CSRFToken)}}
+{{end}}
+
 {{/* Рубильник ручных разделов. Отвечает целой страницей: вместе с ним
      меняются меню и справочник признаков ниже. */}}
 {{if .ManualSwitch}}
@@ -221,5 +225,43 @@
         {{end}}
     </p>
     <p class="muted">{{t "settings.heroes.note"}}</p>
+</div>
+{{end}}
+
+{{/* Чат для уведомлений. Любая кнопка возвращает карточку целиком. */}}
+{{define "telegram-card"}}
+{{$t := .T}}
+<div class="card" id="telegram">
+    <h1>{{t "telegram.title"}}</h1>
+    {{if $t.NoToken}}
+        <p class="error">{{t "telegram.notoken"}}</p>
+    {{else}}
+    <p class="muted">{{t "telegram.note"}}</p>
+    {{if $t.Err}}<p class="error">{{$t.Err}}</p>{{end}}
+    {{if $t.Saved}}<p class="notice">{{t "telegram.saved" $t.Chat.String}}</p>
+    {{else if $t.Reset}}<p class="notice">{{if $t.Chat.ID}}{{t "telegram.reset" $t.Chat.String}}{{else}}{{t "telegram.cleared"}}{{end}}</p>{{end}}
+    <form class="row-form" method="post" action="/settings/telegram"
+          hx-post="/settings/telegram" hx-target="#telegram" hx-swap="outerHTML">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <label>
+            {{t "telegram.chat"}}
+            <input type="text" name="chat" value="{{$t.Input}}" maxlength="200" autocomplete="off" placeholder="https://t.me/c/1234567890/15">
+        </label>
+        <button type="submit">{{t "telegram.save"}}</button>
+        <button type="button" class="ghost" hx-get="/settings/telegram/chats" hx-target="#telegram" hx-swap="outerHTML">{{t "telegram.find"}}</button>
+    </form>
+    {{if $t.Found}}
+        <p class="muted">{{t "telegram.found"}}</p>
+        {{range $t.Found}}
+            <form class="lang-form" method="post" action="/settings/telegram"
+                  hx-post="/settings/telegram" hx-target="#telegram" hx-swap="outerHTML">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <input type="hidden" name="chat" value="{{.ID}}">
+                <button type="submit" class="ghost">{{t "telegram.pick"}}</button>
+                <span>{{.Title}}</span> <span class="game-id">{{.ID}}</span>
+            </form>
+        {{end}}
+    {{else if $t.Searched}}<p class="muted">{{t "telegram.nofound"}}</p>{{end}}
+    {{end}}
 </div>
 {{end}}

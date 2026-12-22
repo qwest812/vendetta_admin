@@ -60,7 +60,7 @@ func TestMapTypesRender(t *testing.T) {
 	}
 	done := domain.MapType{ID: 8, Quota: 3, MapTypeKey: domain.MapTypeKey{Title: "Europe 1914", Speed: 1}}
 	langs := []lobbyLangRow{{LobbyLang: domain.LobbyLangs[0], On: true, Games: 3}}
-	maps := map[string]any{"On": true, "WorkerErr": "count", "TelegramOn": false, "CSRFToken": "x",
+	maps := map[string]any{"On": true, "WorkerErr": "count", "Telegram": "token", "CSRFToken": "x",
 		"MapWorkers": []domain.MapType{row, done}, "MapTypes": []domain.MapType{row},
 		"MaxMapNotices": 1000, "Langs": langs}
 	html := render("workers_maps", "content", maps,
@@ -71,14 +71,14 @@ func TestMapTypesRender(t *testing.T) {
 	if strings.Contains(html, "/workers/players") {
 		t.Error("на странице поиска игр осталось про игроков")
 	}
-	players := map[string]any{"On": false, "WorkerErr": "many", "TelegramOn": true, "CSRFToken": "x",
+	players := map[string]any{"On": false, "WorkerErr": "many", "Telegram": "chat", "CSRFToken": "x",
 		"PollErr": errors.New("http 502"),
 		"Players": []domain.HuntTarget{{ID: 5, SiteUserID: "123", Nickname: "Dau7er"}}, "Hits": nil,
 		"MapTypes": rows, "Langs": langs}
 	html = render("workers_players", "content", players,
 		`action="/workers/players"`, `list="worker-players"`, `hx-get="/workers/players/hints"`,
 		"Dau7er", "ID 123", "пока не удалите", `action="/workers/players/5/delete"`,
-		"с таким ником несколько", "Поиск игроков остановлен", "http 502",
+		"с таким ником несколько", "Поиск игроков остановлен", "http 502", "Не выбран чат", `href="/settings#telegram"`,
 		`action="/settings/maptypes/7/hunt"`, `value="ru" checked`,
 		`action="/workers/players/langs"`, `action="/workers/players/watch"`)
 	if strings.Contains(html, "/workers/maps") || strings.Contains(html, "hx-swap-oob") {

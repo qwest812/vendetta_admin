@@ -3,11 +3,15 @@ package supremacy
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
+
+	"Vendetta_admin/internal/domain"
 )
 
 // newTestNotifier подсовывает отправителю локальный сервер вместо телеграма.
@@ -18,7 +22,9 @@ func newTestNotifier(srv *httptest.Server) *TelegramNotifier {
 const testUserID = "101408369"
 
 func newTestTopicNotifier(srv *httptest.Server, topicID int) *TelegramNotifier {
-	n := NewTelegramNotifier("123:secret", "-1001", topicID, func() string { return testUserID })
+	n := NewTelegramNotifier("123:secret", func(context.Context) (domain.TelegramChat, error) {
+		return domain.TelegramChat{ID: "-1001", Topic: topicID}, nil
+	}, func() string { return testUserID })
 	n.base = srv.URL
 	n.http = srv.Client()
 	return n
@@ -187,5 +193,70 @@ func TestTelegramSpeedMark(t *testing.T) {
 	}
 	if plain := telegramText(Game{GameID: "1", Title: "Game of X", TimeScale: 1}, PlayURL(testUserID)); strings.Contains(plain, "⚡") {
 		t.Errorf("обычная партия помечена ускоренной: %q", plain)
+	}
+}
+
+// Чат спрашивается перед каждым сообщением: смена в админке действует сразу.
+func TestTelegramChatChangesLive(t *testing.T) {
+	var body map[string]any
+	srv := catchBody(t, &body)
+	defer srv.Close()
+	n := newTestNotifier(srv)
+	chat := domain.TelegramChat{}
+	n.chat = func(context.Context) (domain.TelegramChat, error) { return chat, nil }
+
+	if err := n.Notify(context.Background(), Game{GameID: "1"}); err == nil || body != nil {
+		t.Fatalf("без чата: err=%v, тело %v", err, body)
+	}
+	for _, id := range []string{"-5", "@other"} {
+		chat.ID = id
+		if err := n.Notify(context.Background(), Game{GameID: "1"}); err != nil || body["chat_id"] != id {
+			t.Errorf("чат %q: err=%v, ушло в %v", id, err, body["chat_id"])
+		}
+	}
+}
+
+// Номер из веб-версии /k/ не подошёл — пробуем его же как супергруппу.
+func TestTelegramSendTestSupergroup(t *testing.T) {
+	var tried []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var m map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&m)
+		id, _ := m["chat_id"].(string)
+		tried = append(tried, id)
+		if id != "-1001234567890" {
+			io.WriteString(w, `{"ok":false,"error_code":400,"description":"Bad Request: chat not found"}`)
+			return
+		}
+		io.WriteString(w, `{"ok":true,"result":{}}`)
+	}))
+	defer srv.Close()
+	n := newTestNotifier(srv)
+	got, err := n.SendTest(context.Background(), domain.TelegramChat{ID: "-1234567890"}, "проверка")
+	if err != nil || got.ID != "-1001234567890" || len(tried) != 2 {
+		t.Errorf("%+v %v, пробовали %v", got, err, tried)
+	}
+	if _, err := n.SendTest(context.Background(), domain.TelegramChat{ID: "@nope"}, "x"); !errors.Is(err, ErrChatNotFound) {
+		t.Errorf("чужой чат: %v", err)
+	}
+}
+
+func TestTelegramFindChats(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, "/getUpdates") {
+			t.Errorf("запрос на %s", r.URL.Path)
+		}
+		io.WriteString(w, `{"ok":true,"result":[
+			{"update_id":1,"message":{"chat":{"id":-1001,"title":"Старая"}}},
+			{"update_id":2,"my_chat_member":{"chat":{"id":-1002,"title":"Новая"}}},
+			{"update_id":3,"message":{"chat":{"id":-1001,"title":"Старая"}}},
+			{"update_id":4,"callback_query":{}},
+			{"update_id":5,"message":{"chat":{"id":7,"first_name":"Ann"}}}]}`)
+	}))
+	defer srv.Close()
+	got, err := newTestNotifier(srv).FindChats(context.Background())
+	want := []domain.TelegramChatInfo{{ID: "7", Title: "Ann"}, {ID: "-1001", Title: "Старая"}, {ID: "-1002", Title: "Новая"}}
+	if err != nil || !slices.Equal(got, want) {
+		t.Errorf("%+v %v", got, err)
 	}
 }

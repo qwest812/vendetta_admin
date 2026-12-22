@@ -175,12 +175,9 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("задан S1914_PASSWORD, но не задан S1914_USER")
 	}
 
-	// Половина настроек телеграма бесполезна: без чата боту некуда писать,
-	// без токена — нечем. Тихо съесть такое хуже, чем не запуститься:
-	// приложение работало бы, а сообщений никто бы не дождался.
-	if cfg.TelegramToken != "" && cfg.TelegramChatID == "" {
-		return nil, fmt.Errorf("задан TELEGRAM_BOT_TOKEN, но не задан TELEGRAM_CHAT_ID")
-	}
+	// Чат без токена бесполезен: писать нечем. Тихо съесть такое хуже, чем
+	// не запуститься. Токен без чата годится: чат рут выберет в «Настройках»,
+	// а до тех пор страницы поиска предупреждают, что писать некуда.
 	if cfg.TelegramChatID != "" && cfg.TelegramToken == "" {
 		return nil, fmt.Errorf("задан TELEGRAM_CHAT_ID, но не задан TELEGRAM_BOT_TOKEN")
 	}

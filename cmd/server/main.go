@@ -129,7 +129,26 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 		Health: pool.Ping, CookieSecure: cfg.CookieSecure,
 		TrustedProxies: cfg.TrustedProxies, Overview: repo.NewOverview(pool),
 		Snapshots: repo.NewClientSnapshots(pool), Provinces: provinceRepo,
-		MapTypes: mapTypes, Lobby: lobby, HuntLobby: huntLobby, LobbyLang: cfg.S1914Lang, TelegramOn: cfg.TelegramToken != "",
+		MapTypes: mapTypes, Lobby: lobby, HuntLobby: huntLobby, LobbyLang: cfg.S1914Lang,
+	}
+	// Чат из «Настроек» главнее того, что в .env.
+	var tg *supremacy.TelegramNotifier
+	if cfg.TelegramToken != "" {
+		tg = supremacy.NewTelegramNotifier(cfg.TelegramToken,
+			func(ctx context.Context) (domain.TelegramChat, error) {
+				chat, err := settings.TelegramChat(ctx)
+				if err != nil || chat.ID != "" {
+					return chat, err
+				}
+				return domain.TelegramChat{ID: cfg.TelegramChatID, Topic: cfg.TelegramTopicID}, nil
+			},
+			func() string {
+				if s1914 == nil {
+					return ""
+				}
+				return s1914.UserID()
+			})
+		deps.Telegram = tg
 	}
 	// Присваиваем только настроенного клиента: типизированный nil в интерфейсе
 	// на проверку `== nil` не отвечает, и раздел счёл бы аккаунт настроенным.
@@ -177,12 +196,9 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 		// Поиск игроков пишет в тот же чат, что и о найденных играх. Без
 		// телеграма — только в лог; типизированный nil в интерфейс не кладём.
 		var huntNotifier supremacy.HuntNotifier
-		if cfg.TelegramToken != "" {
-			tg := supremacy.NewTelegramNotifier(
-				cfg.TelegramToken, cfg.TelegramChatID, cfg.TelegramTopicID, s1914.UserID)
+		if tg != nil {
 			notifier, huntNotifier = tg, tg
-			log.Info("о найденных играх пишем в телеграм",
-				"chatID", cfg.TelegramChatID, "topicID", cfg.TelegramTopicID)
+			log.Info("о найденных играх пишем в телеграм")
 		} else {
 			log.Warn("телеграм не настроен, о найденных играх будет только запись в логе")
 		}

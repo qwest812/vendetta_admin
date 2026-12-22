@@ -18,3 +18,6 @@
     <button type="submit">{{t "common.save"}}</button>
 </form>
 {{end}}
+
+{{/* Почему уведомления не придут: нет токена или не выбран чат. */}}
+{{define "telegram-status"}}{{if eq . "token"}}<p class="error">{{t "lobbywork.notelegram"}}</p>{{else if eq . "chat"}}<p class="error">{{t "lobbywork.nochat"}} <a href="/settings#telegram">{{t "nav.settings"}}</a></p>{{end}}{{end}}

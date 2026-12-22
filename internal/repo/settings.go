@@ -39,6 +39,8 @@ const (
 	// запятую: для поиска игр и для поиска игроков, у каждого свои.
 	SettingLobbyLangs = "lobby_langs"
 	SettingHuntLangs  = "hunt_langs"
+	// SettingTelegramChat — чат для уведомлений. Пусто — тот, что в .env.
+	SettingTelegramChat = "telegram_chat"
 	// SettingHuntWatch — идёт ли поиск игроков в лобби.
 	SettingHuntWatch = "hunt_watch"
 	// SettingS1914Session — подпись, которой админка ходит в Supremacy.
@@ -100,6 +102,24 @@ func (r *Settings) Langs(ctx context.Context, key string) ([]string, error) {
 // SetLangs запоминает выбранные языковые разделы.
 func (r *Settings) SetLangs(ctx context.Context, key string, langs []string, by int64) error {
 	return r.set(ctx, key, strings.Join(langs, ","), by)
+}
+
+// TelegramChat — выбранный рутом чат. Пустой ID — не выбирали.
+func (r *Settings) TelegramChat(ctx context.Context) (domain.TelegramChat, error) {
+	var v string
+	err := r.pool.QueryRow(ctx, `SELECT value FROM app_settings WHERE key = $1`, SettingTelegramChat).Scan(&v)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && v == "") {
+		return domain.TelegramChat{}, nil
+	}
+	if err != nil {
+		return domain.TelegramChat{}, err
+	}
+	return domain.ParseTelegramChat(v)
+}
+
+// SetTelegramChat запоминает чат. Пустой возвращает к тому, что в .env.
+func (r *Settings) SetTelegramChat(ctx context.Context, c domain.TelegramChat, by int64) error {
+	return r.set(ctx, SettingTelegramChat, c.String(), by)
 }
 
 // SetBool переключает и запоминает, кто это сделал.

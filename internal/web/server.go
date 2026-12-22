@@ -96,9 +96,9 @@ type Server struct {
 	huntLobby *supremacy.LobbySnapshot
 	// lobbyLang — раздел лобби из .env: действует, пока рут не выбрал сам.
 	lobbyLang string
-	// telegramOn — настроен ли бот: без него воркеры пишут только в лог.
-	telegramOn bool
-	pages      site
+	// telegram — бот для уведомлений; nil — токен не задан.
+	telegram telegramBot
+	pages    site
 }
 
 type Deps struct {
@@ -161,8 +161,8 @@ type Deps struct {
 	Provinces *repo.Provinces
 	// MapTypes — типы карт и сколько уведомлений о каждом осталось.
 	MapTypes *repo.MapTypes
-	// TelegramOn — настроен ли телеграм-бот.
-	TelegramOn bool
+	// Telegram — бот для уведомлений. Пусто — токен не задан.
+	Telegram telegramBot
 	// Lobby — открытые партии по последнему опросу воркера.
 	Lobby *supremacy.LobbySnapshot
 	// HuntLobby — лобби глазами поиска игроков.
@@ -196,7 +196,7 @@ func NewServer(d Deps) (*Server, error) {
 		builds: d.BuildQueue, heroPlans: d.HeroPlans, market: d.Market,
 		health: d.Health, cookieSecure: d.CookieSecure, pages: tmpls,
 		trustedProxies: d.TrustedProxies, overviewRepo: d.Overview, snapshots: d.Snapshots,
-		provinces: d.Provinces, mapTypes: d.MapTypes, lobby: d.Lobby, huntLobby: d.HuntLobby, lobbyLang: d.LobbyLang, telegramOn: d.TelegramOn,
+		provinces: d.Provinces, mapTypes: d.MapTypes, lobby: d.Lobby, huntLobby: d.HuntLobby, lobbyLang: d.LobbyLang, telegram: d.Telegram,
 	}
 	s.enemies = newRelationSection(s, d.Enemies, enemyWords)
 	s.friends = newRelationSection(s, d.Friends, friendWords)
@@ -340,6 +340,8 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /logins", root(http.HandlerFunc(s.loginsPage)))
 	mux.Handle("GET /signups", root(http.HandlerFunc(s.signupsPage)))
 	mux.Handle("POST /settings/coalitions", root(auth.VerifyCSRF(http.HandlerFunc(s.coalitionScanToggle))))
+	mux.Handle("POST /settings/telegram", root(auth.VerifyCSRF(http.HandlerFunc(s.telegramSet))))
+	mux.Handle("GET /settings/telegram/chats", root(http.HandlerFunc(s.telegramFind)))
 	mux.Handle("POST /settings/lobby", root(auth.VerifyCSRF(s.workerSwitch(repo.SettingLobbyWatch, mapWorkersPage))))
 	// Воркеры лобби: «Поиск игр» и «Поиск игрока», у каждой страницы свои
 	// настройки. live — список, который страница перечитывает сама.
