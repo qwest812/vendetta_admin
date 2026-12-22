@@ -50,7 +50,6 @@
             <thead>
             <tr>
                 <th>{{t "games.col.game"}}</th>
-                <th>{{t "maptypes.speed"}}</th>
                 <th>{{t "lobbysearch.col.free"}}</th>
                 <th>{{t "clans.col.players"}}</th>
                 <th>{{t "games.col.day"}}</th>
@@ -61,10 +60,9 @@
             {{range .Found}}
                 <tr>
                     <td data-label="">
-                        <a class="nick" href="/games/{{.GameID}}">{{if .Title}}{{.Title}}{{else}}{{t "game.unnamed" .GameID}}{{end}}</a>
+                        <a class="nick" href="/games/{{.GameID}}">{{if .Title}}{{.Title}}{{else}}{{t "game.unnamed" .GameID}}{{end}}</a>{{if gt .SpeedX 1}} <span class="badge fast">{{speedmark .SpeedX}}</span>{{end}}
                         <span class="game-id">ID {{.GameID}}</span>
                     </td>
-                    <td data-label="{{t "maptypes.speed"}}">{{if gt .SpeedX 1}}<span class="badge fast">{{speedmark .SpeedX}}</span>{{else}}<span class="muted">{{speedmark .SpeedX}}</span>{{end}}</td>
                     <td data-label="{{t "lobbysearch.col.free"}}">{{.OpenSlots}}</td>
                     <td data-label="{{t "clans.col.players"}}">{{.NrOfPlayers}}</td>
                     <td data-label="{{t "games.col.day"}}">{{.DayOfGame}}</td>

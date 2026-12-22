@@ -46,7 +46,6 @@
             <thead>
             <tr>
                 <th>{{t "maptypes.type"}}</th>
-                <th class="narrow">{{t "maptypes.speed"}}</th>
                 <th class="narrow">{{t "maptypes.inlobby"}}</th>
                 <th class="narrow">{{t "maptypes.left"}}</th>
                 <th>{{t "maptypes.set"}}</th>
@@ -56,8 +55,7 @@
             <tbody>
             {{range .MapTypes}}
                 <tr>
-                    <td data-label="{{t "maptypes.type"}}">{{if .Title}}{{.Title}}{{else}}—{{end}}</td>
-                    <td class="narrow" data-label="{{t "maptypes.speed"}}">{{if gt .Speed 1}}<span class="badge fast">{{speedmark .Speed}}</span>{{else}}<span class="muted">{{speedmark .Speed}}</span>{{end}}</td>
+                    <td data-label="{{t "maptypes.type"}}">{{if .Title}}{{.Title}}{{else}}—{{end}}{{if gt .Speed 1}} <span class="badge fast">{{speedmark .Speed}}</span>{{end}}</td>
                     <td class="narrow" data-label="{{t "maptypes.inlobby"}}">{{template "maptype-lobby" (dict "T" . "OOB" false)}}</td>
                     <td class="narrow" data-label="{{t "maptypes.left"}}">{{template "maptype-left" (dict "T" . "OOB" false)}}</td>
                     <td data-label="{{t "maptypes.set"}}">
