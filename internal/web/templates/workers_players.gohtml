@@ -40,12 +40,12 @@
             <button class="ghost" type="submit" name="on" value="0">{{t "maptypes.hunt.none"}}</button>
         </form>
     </div>
-    <div class="lang-form">
+    <div class="hunt-maps">
         {{range .MapTypes}}
             <form method="post" action="/settings/maptypes/{{.ID}}/hunt"
                   hx-post="/settings/maptypes/{{.ID}}/hunt" hx-trigger="change" hx-swap="none">
                 <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                <label>{{template "maptype-hunt" (dict "T" . "OOB" false)}} {{if .Title}}{{.Title}}{{else}}—{{end}}{{if gt .Speed 1}} <span class="badge fast">{{speedmark .Speed}}</span>{{end}}</label>
+                <label>{{template "maptype-hunt" (dict "T" . "OOB" false)}} <span>{{if .Title}}{{.Title}}{{else}}—{{end}}</span>{{if gt .Speed 1}} <span class="badge fast">{{speedmark .Speed}}</span>{{end}}</label>
             </form>
         {{end}}
     </div>
