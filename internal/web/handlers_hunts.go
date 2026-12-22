@@ -74,20 +74,22 @@ func (s *Server) playerHunt(w http.ResponseWriter, r *http.Request) {
 }
 
 // huntAdd начинает искать игрока по номеру на сайте — того, кого в базе
-// ещё нет. Негодный номер просто не принимается.
+// ещё нет. О негодном номере говорит сама страница.
 func (s *Server) huntAdd(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimSpace(r.PostFormValue("site_user_id"))
 	nick := strings.TrimSpace(r.PostFormValue("nickname"))
 	if len([]rune(nick)) > 64 {
 		nick = string([]rune(nick)[:64])
 	}
-	if siteUserID.MatchString(id) {
-		if err := s.hunts.Add(r.Context(), id, nick, currentUser(r).ID); err != nil {
-			s.serverError(w, r, err)
-			return
-		}
-		s.logAudit(r, "hunt.add", 0, map[string]any{"site_user_id": id, "nickname": nick})
+	if !siteUserID.MatchString(id) {
+		http.Redirect(w, r, "/games?hunt=badid#hunts", http.StatusSeeOther)
+		return
 	}
+	if err := s.hunts.Add(r.Context(), id, nick, currentUser(r).ID); err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	s.logAudit(r, "hunt.add", 0, map[string]any{"site_user_id": id, "nickname": nick})
 	http.Redirect(w, r, "/games#hunts", http.StatusSeeOther)
 }
 

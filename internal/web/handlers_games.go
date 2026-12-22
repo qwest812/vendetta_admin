@@ -122,7 +122,7 @@ func (s *Server) gamesList(w http.ResponseWriter, r *http.Request) {
 		// руту: обход ходит в игру от общего аккаунта проекта.
 		"Coalitions": nil,
 		// Hunts — поиск игроков в лобби: кого ищем и где нашли. Только руту.
-		"Hunts": nil,
+		"Hunts": nil, "HuntBadID": r.URL.Query().Get("hunt") == "badid",
 		// Checked — партии, которые смотрел тот, кто сейчас на странице,
 		// и через сколько дней они из списка уходят.
 		"Checked": nil, "CheckedDays": int(domain.CheckedGamesTTL.Hours() / 24),

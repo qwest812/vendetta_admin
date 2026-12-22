@@ -1488,3 +1488,10 @@ body.has-side { padding-left: var(--side); }
 /* Кнопка карточки своей партии, пока её запрос в пути: заход в партию
    длится секунды, и без этого её жали бы по второму разу. */
 form.htmx-request button { opacity: .5; pointer-events: none; cursor: progress; }
+
+/* Число уведомлений и кнопка — в одну строку таблицы. */
+.maptype-form { display: flex; gap: 8px; align-items: center; margin: 0; }
+.maptype-form input[type="number"] { width: 90px; }
+
+.lang-form { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 10px 0; }
+.lang-form label { display: inline-flex; gap: 6px; align-items: center; margin: 0; }

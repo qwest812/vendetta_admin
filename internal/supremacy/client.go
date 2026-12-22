@@ -46,6 +46,8 @@ type Client struct {
 	user string
 	pass string
 	lang string
+	// lobbyLangs — какие языковые разделы лобби смотреть, см. UseLobbyLangs.
+	lobbyLangs func(context.Context) []string
 
 	mu   sync.Mutex
 	sess *session

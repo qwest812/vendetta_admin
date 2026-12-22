@@ -74,6 +74,19 @@ func (s *Server) renderSettings(w http.ResponseWriter, r *http.Request, status i
 		lobby = map[string]any{"On": on}
 	}
 
+	var mapTypes []mapTypeRow
+	var langs []lobbyLangRow
+	if s.mapTypes != nil {
+		if mapTypes, err = s.mapTypeRows(r.Context()); err != nil {
+			s.serverError(w, r, err)
+			return
+		}
+		if langs, err = s.lobbyLangRows(r.Context()); err != nil {
+			s.serverError(w, r, err)
+			return
+		}
+	}
+
 	// Открытия карты по дням: сколько их и кем. Читается тот же счётчик,
 	// что держит суточный лимит, — отдельного журнала для этого заводить
 	// незачем.
@@ -97,7 +110,10 @@ func (s *Server) renderSettings(w http.ResponseWriter, r *http.Request, status i
 	s.render(w, r, status, "settings", map[string]any{
 		"Traits": traits, "Usage": usage, "Kinds": domain.TraitKinds,
 		"Coalitions": coalitions, "Heroes": heroes, "Lobby": lobby,
-		"Maps": maps, "MapDays": int(mapStatsSpan.Hours() / 24),
+		"MapTypes": mapTypes, "MapTypesOn": s.mapTypes != nil,
+		"HuntLoad": huntLoadOf(mapTypes), "LobbyLangs": langs,
+		"MaxMapNotices": domain.MaxMapNotices,
+		"Maps":          maps, "MapDays": int(mapStatsSpan.Hours() / 24),
 		"MapsTotal": mapsTotal(maps), "Error": errMsg,
 		// Рубильнику ручных разделов, как и поиску в лобби, без настроек
 		// в базе некуда писать.

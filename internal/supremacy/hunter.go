@@ -15,6 +15,7 @@ package supremacy
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"time"
 
@@ -30,6 +31,12 @@ type HuntStore interface {
 	// где их заметили. В телеграм это не уходит: списки личные.
 	Watched(ctx context.Context) ([]string, error)
 	Sighted(ctx context.Context, list []domain.Sighting, at time.Time) error
+}
+
+// HuntMaps — на каких типах карт игроков не ищем. Галочки общие на всех,
+// кого ищем.
+type HuntMaps interface {
+	HuntSkipped(ctx context.Context) (map[domain.MapTypeKey]bool, error)
 }
 
 // HuntNotifier — куда сообщать о находке. В бою это телеграм.
@@ -50,6 +57,7 @@ type Hunter struct {
 	store  HuntStore
 	notify HuntNotifier // nil — только в лог
 	log    *slog.Logger
+	maps   HuntMaps // nil — смотрим все карты
 
 	every time.Duration
 	// pause — между запросами состава партий: торопиться некуда.
@@ -61,6 +69,9 @@ func NewHunter(c huntClient, store HuntStore, notify HuntNotifier, every time.Du
 	return &Hunter{client: c, store: store, notify: notify, log: log,
 		every: every, pause: time.Second, now: time.Now}
 }
+
+// Limit ограничивает поиск отмеченными типами карт.
+func (h *Hunter) Limit(m HuntMaps) { h.maps = m }
 
 // Run крутится до отмены контекста.
 func (h *Hunter) Run(ctx context.Context) {
@@ -110,9 +121,27 @@ func (h *Hunter) tick(ctx context.Context) error {
 		}
 	}()
 
-	games, err := h.client.OpenGames(ctx)
-	if err != nil {
+	// Галочки не прочитались — проход пропускаем: обойти всё лобби
+	// «на всякий случай» и есть то, от чего они берегут.
+	var skip map[domain.MapTypeKey]bool
+	if h.maps != nil {
+		if skip, err = h.maps.HuntSkipped(ctx); err != nil {
+			return err
+		}
+	}
+
+	open, err := h.client.OpenGames(ctx)
+	var partial *LobbyPartial
+	if errors.As(err, &partial) {
+		h.log.Warn("поиск игроков: лобби ответило не целиком", "err", err)
+	} else if err != nil {
 		return err
+	}
+	games := make([]Game, 0, len(open))
+	for _, g := range open {
+		if !skipped(g.Title) && !skip[g.MapType()] {
+			games = append(games, g)
+		}
 	}
 	for i, g := range games {
 		if ctx.Err() != nil {

@@ -3,7 +3,9 @@ package supremacy
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"reflect"
 	"slices"
@@ -41,7 +43,13 @@ type Game struct {
 	// в неё вошли. У игр из лобби они пустые.
 	PlayerID string `json:"playerID"`
 	JoinTime string `json:"joinTime"`
+
+	// lobby — в каком языковом разделе лобби партия нашлась.
+	lobby string
 }
+
+// LobbyLang — языковой раздел лобби, где партия нашлась.
+func (g Game) LobbyLang() string { return g.lobby }
 
 // UnmarshalJSON — разбор, терпимый к тому, что игра шлёт число вместо строки.
 // Подробности у looseUnmarshal.
@@ -187,8 +195,67 @@ func unixSeconds(s string) time.Time {
 	return time.Unix(sec, 0)
 }
 
-// OpenGames возвращает игры из лобби, куда сейчас можно вступить.
+// LobbyPartial — часть языковых разделов лобби не ответила. Партии остальных
+// приходят вместе с этой ошибкой, и ими можно пользоваться.
+type LobbyPartial struct{ Failed map[string]error }
+
+func (e *LobbyPartial) Error() string {
+	var parts []string
+	for _, lang := range slices.Sorted(maps.Keys(e.Failed)) {
+		parts = append(parts, fmt.Sprintf("раздел %s: %v", lang, e.Failed[lang]))
+	}
+	return strings.Join(parts, "; ")
+}
+
+// UseLobbyLangs подключает выбор языковых разделов. Без него смотрим один,
+// свой. Вызывать до запуска воркеров.
+func (c *Client) UseLobbyLangs(f func(context.Context) []string) { c.lobbyLangs = f }
+
+// OpenGames возвращает игры из лобби, куда сейчас можно вступить, по всем
+// выбранным языкам. Партия, что висит в нескольких разделах, — одна.
 func (c *Client) OpenGames(ctx context.Context) ([]Game, error) {
+	langs := []string{c.lang}
+	if c.lobbyLangs != nil {
+		if l := c.lobbyLangs(ctx); len(l) > 0 {
+			langs = l
+		}
+	}
+	return mergeLobbies(ctx, langs, c.openGamesIn)
+}
+
+func mergeLobbies(ctx context.Context, langs []string, fetch func(context.Context, string) ([]Game, error)) ([]Game, error) {
+	var out []Game
+	seen := make(map[string]bool)
+	failed := make(map[string]error)
+	for _, lang := range langs {
+		games, err := fetch(ctx, lang)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if err != nil {
+			failed[lang] = err
+			continue
+		}
+		for _, g := range games {
+			if !seen[g.GameID] {
+				seen[g.GameID] = true
+				g.lobby = lang
+				out = append(out, g)
+			}
+		}
+	}
+	switch {
+	case len(failed) == 0:
+		return out, nil
+	case len(failed) < len(langs):
+		return out, &LobbyPartial{Failed: failed}
+	case len(langs) == 1:
+		return nil, failed[langs[0]]
+	}
+	return nil, errors.New((&LobbyPartial{Failed: failed}).Error())
+}
+
+func (c *Client) openGamesIn(ctx context.Context, lang string) ([]Game, error) {
 	const perPage = 100
 
 	var out []Game
@@ -196,7 +263,7 @@ func (c *Client) OpenGames(ctx context.Context) ([]Game, error) {
 		raw, err := c.call(ctx, "getGames", []param{
 			{"numEntriesPerPage", strconv.Itoa(perPage)},
 			{"page", strconv.Itoa(page)},
-			{"lang", c.lang},
+			{"lang", lang},
 			{"password", "0"},
 			{"allianceGame", "0"},
 			{"openSlots", "1"},

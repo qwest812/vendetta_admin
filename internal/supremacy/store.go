@@ -31,13 +31,12 @@ func (s *MemorySeenStore) Seen(_ context.Context, gameIDs []string) (map[string]
 	return out, nil
 }
 
-func (s *MemorySeenStore) Mark(_ context.Context, gameID, _ string, at time.Time) error {
+func (s *MemorySeenStore) Mark(_ context.Context, games map[string]string, at time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	// Как и в базе: важно время первого сообщения, а не последнего.
-	if _, ok := s.seen[gameID]; !ok {
-		s.seen[gameID] = at
+	for id := range games {
+		s.seen[id] = at
 	}
 	return nil
 }

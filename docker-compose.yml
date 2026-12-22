@@ -46,7 +46,6 @@ services:
       S1914_USER: ${S1914_USER:-}
       S1914_PASSWORD: ${S1914_PASSWORD:-}
       S1914_LANG: ${S1914_LANG:-ru}
-      S1914_WATCH_TITLES: ${S1914_WATCH_TITLES:-}
       S1914_POLL_INTERVAL: ${S1914_POLL_INTERVAL:-1m}
       # Как часто воркер разбирает очередь кланов игроков.
       S1914_ALLIANCE_INTERVAL: ${S1914_ALLIANCE_INTERVAL:-15m}

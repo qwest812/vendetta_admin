@@ -1,0 +1,78 @@
+{{define "title"}}{{t "lobbysearch.title"}}{{end}}
+
+{{define "content"}}
+{{$f := .F}}
+<div class="card">
+    <div class="card-head">
+        <h1>{{t "lobbysearch.title"}}</h1>
+        <div class="head-actions"><a class="button ghost" href="/games">{{t "nav.games"}}</a></div>
+    </div>
+    <p class="muted">{{t "lobbysearch.note"}}</p>
+    <form class="row-form" method="get" action="/games/lobby">
+        <label>
+            {{t "maptypes.type"}}
+            <select name="type">
+                <option value="">{{t "lobbysearch.any"}}</option>
+                {{range .Titles}}<option value="{{.}}" {{if eq . $f.Title}}selected{{end}}>{{.}}</option>{{end}}
+            </select>
+        </label>
+        <label class="narrow">
+            {{t "maptypes.speed"}}
+            <select name="speed">
+                <option value="">{{t "lobbysearch.any"}}</option>
+                {{range .Speeds}}<option value="{{.}}" {{if eq . $f.Speed}}selected{{end}}>x{{.}}</option>{{end}}
+            </select>
+        </label>
+        <label>
+            {{t "lobbysearch.slots"}}
+            <input type="number" name="slots" min="0" value="{{if $f.Slots}}{{$f.Slots}}{{end}}">
+        </label>
+        <label>
+            {{t "lobbysearch.day"}}
+            <input type="number" name="day" min="0" value="{{if $f.Day}}{{$f.Day}}{{end}}">
+        </label>
+        <button type="submit">{{t "lobbysearch.submit"}}</button>
+        <a class="button ghost" href="/games/lobby">{{t "lobbysearch.reset"}}</a>
+    </form>
+</div>
+
+<div class="card">
+    {{if not .On}}<p class="error">{{t "lobbysearch.off"}}</p>{{end}}
+    {{if .At.IsZero}}
+        <p class="muted">{{t "lobbysearch.nodata"}}</p>
+    {{else}}
+    <p class="muted">{{t "lobbysearch.found" (len .Found) .Total}} · {{t "lobbysearch.at" (datetime .At)}}</p>
+    {{if .Found}}
+    <div class="table-wrap">
+        <table class="stack">
+            <thead>
+            <tr>
+                <th>{{t "games.col.game"}}</th>
+                <th>{{t "maptypes.speed"}}</th>
+                <th>{{t "lobbysearch.col.free"}}</th>
+                <th>{{t "clans.col.players"}}</th>
+                <th>{{t "games.col.day"}}</th>
+                <th>{{t "games.col.started"}}</th>
+            </tr>
+            </thead>
+            <tbody>
+            {{range .Found}}
+                <tr>
+                    <td data-label="">
+                        <a class="nick" href="/games/{{.GameID}}">{{if .Title}}{{.Title}}{{else}}{{t "game.unnamed" .GameID}}{{end}}</a>
+                        <span class="game-id">ID {{.GameID}}</span>
+                    </td>
+                    <td data-label="{{t "maptypes.speed"}}">x{{.SpeedX}}</td>
+                    <td data-label="{{t "lobbysearch.col.free"}}">{{.OpenSlots}}</td>
+                    <td data-label="{{t "clans.col.players"}}">{{.NrOfPlayers}}</td>
+                    <td data-label="{{t "games.col.day"}}">{{.DayOfGame}}</td>
+                    <td class="muted nowrap" data-label="{{t "games.col.started"}}">{{if .Started.IsZero}}—{{else}}{{datetime .Started}}{{end}}</td>
+                </tr>
+            {{end}}
+            </tbody>
+        </table>
+    </div>
+    {{else}}<p class="muted">{{t "lobbysearch.empty"}}</p>{{end}}
+    {{end}}
+</div>
+{{end}}

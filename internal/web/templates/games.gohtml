@@ -6,6 +6,14 @@
      А вот список партий аккаунта — рутовый. */}}
 <div class="card">
     <div class="card-head">
+        <h1>{{t "lobbysearch.title"}}</h1>
+        <div class="head-actions"><a class="button" href="/games/lobby">{{t "lobbysearch.open"}}</a></div>
+    </div>
+    <p class="muted">{{t "lobbysearch.note"}}</p>
+</div>
+
+<div class="card">
+    <div class="card-head">
         <h1>{{t "games.check"}}</h1>
         {{/* Счётчик стоит у самой формы: сколько партий ещё можно посмотреть
              — это первое, что нужно знать перед тем, как вводить номер,
@@ -141,7 +149,8 @@
 {{with .Hunts}}
 <div class="card" id="hunts">
     <h1>{{t "hunt.title"}}</h1>
-    <p class="muted">{{t "hunt.note"}}</p>
+    <p class="muted">{{t "hunt.note"}} <a href="/settings#maptypes">{{t "hunt.where"}}</a></p>
+    {{if $.HuntBadID}}<p class="error">{{t "hunt.badid"}}</p>{{end}}
     <form class="row-form" method="post" action="/hunts">
         <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
         <label class="narrow">

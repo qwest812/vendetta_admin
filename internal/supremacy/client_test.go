@@ -422,12 +422,12 @@ func TestWatcherReportsEachGameOnce(t *testing.T) {
 
 	lister := &stubLister{pages: [][]Game{
 		{great, other},        // сообщаем про 111
-		{great, speed, other}, // 111 уже видели, новый — 222
+		{great, speed, other}, // 111 уже видели, а 222 — другой тип
 		{other},               // подходящих нет, кеш не трогаем
-		{great, speed},        // обе уже в кеше — молчим
+		{great, speed},        // обе знакомы — молчим
 	}}
 	notifier := &collectNotifier{}
-	w := NewWatcher(lister, []string{"great war"}, time.Minute, discardLogger(), notifier, nil)
+	w := NewWatcher(lister, time.Minute, discardLogger(), notifier, nil, notices(5, "The Great War"))
 
 	for range lister.pages {
 		if err := w.poll(context.Background()); err != nil {
@@ -435,7 +435,7 @@ func TestWatcherReportsEachGameOnce(t *testing.T) {
 		}
 	}
 
-	want := []string{"111", "222"}
+	want := []string{"111"}
 	if !slices.Equal(notifier.got, want) {
 		t.Errorf("сообщили о %v, ожидалось %v", notifier.got, want)
 	}
@@ -446,7 +446,7 @@ func TestWatcherRemembersGoneGames(t *testing.T) {
 	g := Game{GameID: "111", Title: "The Great War"}
 	lister := &stubLister{pages: [][]Game{{g}, {}, {g}}}
 	notifier := &collectNotifier{}
-	w := NewWatcher(lister, []string{"great war"}, time.Minute, discardLogger(), notifier, nil)
+	w := NewWatcher(lister, time.Minute, discardLogger(), notifier, nil, notices(5, "The Great War"))
 
 	for range lister.pages {
 		if err := w.poll(context.Background()); err != nil {
@@ -467,7 +467,8 @@ func TestWatcherRetriesAfterNotifyError(t *testing.T) {
 	lister := &stubLister{pages: [][]Game{{g}, {g}}}
 	notifier := &collectNotifier{fail: true}
 	store := NewMemorySeenStore()
-	w := NewWatcher(lister, []string{"great war"}, time.Minute, discardLogger(), notifier, store)
+	types := notices(1, "The Great War")
+	w := NewWatcher(lister, time.Minute, discardLogger(), notifier, store, types)
 
 	if err := w.poll(ctx); err != nil {
 		t.Fatalf("poll: %v", err)
@@ -478,6 +479,9 @@ func TestWatcherRetriesAfterNotifyError(t *testing.T) {
 	}
 	if len(seen) != 0 {
 		t.Fatalf("после ошибки игра попала в кеш, а не должна была")
+	}
+	if left := types.left("The Great War"); left != 1 {
+		t.Fatalf("неушедшее сообщение списало уведомление: осталось %d", left)
 	}
 
 	notifier.fail = false
@@ -497,7 +501,7 @@ func TestWatcherCacheSurvivesRestart(t *testing.T) {
 	store := NewMemorySeenStore()
 
 	first := &collectNotifier{}
-	w := NewWatcher(&stubLister{pages: [][]Game{{g}}}, nil, time.Minute, discardLogger(), first, store)
+	w := NewWatcher(&stubLister{pages: [][]Game{{g}}}, time.Minute, discardLogger(), first, store, notices(5, "The Great War"))
 	if err := w.poll(ctx); err != nil {
 		t.Fatalf("poll: %v", err)
 	}
@@ -506,7 +510,7 @@ func TestWatcherCacheSurvivesRestart(t *testing.T) {
 	}
 
 	second := &collectNotifier{}
-	restarted := NewWatcher(&stubLister{pages: [][]Game{{g}}}, nil, time.Minute, discardLogger(), second, store)
+	restarted := NewWatcher(&stubLister{pages: [][]Game{{g}}}, time.Minute, discardLogger(), second, store, notices(5, "The Great War"))
 	if err := restarted.poll(ctx); err != nil {
 		t.Fatalf("poll после перезапуска: %v", err)
 	}
@@ -520,10 +524,10 @@ func TestMemorySeenStoreForget(t *testing.T) {
 	now := time.Now()
 	store := NewMemorySeenStore()
 
-	if err := store.Mark(ctx, "свежая", "A", now.Add(-time.Hour)); err != nil {
+	if err := store.Mark(ctx, map[string]string{"свежая": "A"}, now.Add(-time.Hour)); err != nil {
 		t.Fatalf("Mark: %v", err)
 	}
-	if err := store.Mark(ctx, "протухшая", "B", now.Add(-seenRetention-time.Minute)); err != nil {
+	if err := store.Mark(ctx, map[string]string{"протухшая": "B"}, now.Add(-seenRetention-time.Minute)); err != nil {
 		t.Fatalf("Mark: %v", err)
 	}
 
@@ -573,7 +577,7 @@ func recordLogger() (*slog.Logger, *bytes.Buffer) {
 // при опросе раз в минуту иначе набегает 60 бесполезных строк в час.
 func TestWatcherHeartbeatRate(t *testing.T) {
 	log, buf := recordLogger()
-	w := NewWatcher(nil, nil, time.Minute, log, nil, nil)
+	w := NewWatcher(nil, time.Minute, log, nil, nil, nil)
 
 	start := time.Date(2026, 8, 12, 10, 0, 0, 0, time.UTC)
 	w.heartbeat(start)
@@ -598,7 +602,7 @@ func TestWatcherHeartbeatResetsStats(t *testing.T) {
 	ctx := context.Background()
 	g := Game{GameID: "111", Title: "The Great War"}
 	log, buf := recordLogger()
-	w := NewWatcher(&stubLister{pages: [][]Game{{g}, {g}}}, nil, time.Minute, log, nil, nil)
+	w := NewWatcher(&stubLister{pages: [][]Game{{g}, {g}}}, time.Minute, log, nil, nil, notices(5, "The Great War"))
 
 	start := time.Date(2026, 8, 12, 10, 0, 0, 0, time.UTC)
 	if err := w.poll(ctx); err != nil {
@@ -626,7 +630,7 @@ func TestWatcherHeartbeatResetsStats(t *testing.T) {
 // каждый тик — значит утопить в ней всё остальное.
 func TestWatcherThinsOutRepeatedErrors(t *testing.T) {
 	log, buf := recordLogger()
-	w := NewWatcher(nil, nil, time.Minute, log, nil, nil)
+	w := NewWatcher(nil, time.Minute, log, nil, nil, nil)
 
 	down := errors.New("getGames: http 502")
 	for range errorRepeatEvery + 1 {
@@ -652,57 +656,6 @@ func TestWatcherThinsOutRepeatedErrors(t *testing.T) {
 	w.noteSuccess()
 	if n := strings.Count(buf.String(), "восстановился"); n != 1 {
 		t.Errorf("о восстановлении сообщили %d раз, ожидался 1", n)
-	}
-}
-
-func TestWatcherMatches(t *testing.T) {
-	w := NewWatcher(nil, []string{" The Great War ", "", "mesopotamia"}, 0, discardLogger(), nil, nil)
-
-	yes := []string{"The Great War", "[Speed] - The Great War", "the great war - 500 players", "[Dominion] - Mesopotamia"}
-	for _, title := range yes {
-		if !w.matches(title) {
-			t.Errorf("%q должно совпасть", title)
-		}
-	}
-	no := []string{"Shattered America", "World in flames", "Game of Janiproo12"}
-	for _, title := range no {
-		if w.matches(title) {
-			t.Errorf("%q не должно совпасть", title)
-		}
-	}
-}
-
-// Без заданных названий воркер отдаёт всё лобби целиком.
-func TestWatcherWithoutTitlesMatchesEverything(t *testing.T) {
-	for _, titles := range [][]string{nil, {}, {"", "   "}} {
-		w := NewWatcher(nil, titles, 0, discardLogger(), nil, nil)
-		for _, title := range []string{"The Great War", "Game of LilDark", ""} {
-			if !w.matches(title) {
-				t.Errorf("titles=%v: %q должно совпасть", titles, title)
-			}
-		}
-	}
-}
-
-// Обучающие партии висят в лобби постоянно: о них не сообщаем ни при пустом
-// фильтре, ни когда фильтр по названию совпал с их картой.
-func TestWatcherSkipsTutorialGames(t *testing.T) {
-	const tutorial = "[Tutorial] - The Great War"
-
-	all := NewWatcher(nil, nil, time.Minute, quietLog(), nil, nil)
-	if all.matches(tutorial) {
-		t.Error("без фильтра обучающая партия всё равно не нужна")
-	}
-	if !all.matches("[Speed] - The Great War") {
-		t.Error("обычная партия должна проходить")
-	}
-
-	filtered := NewWatcher(nil, []string{"great war"}, time.Minute, quietLog(), nil, nil)
-	if filtered.matches(tutorial) {
-		t.Error("фильтр по названию не должен вытаскивать обучающую партию")
-	}
-	if !filtered.matches("The Great War") {
-		t.Error("настоящая партия под тем же фильтром должна проходить")
 	}
 }
 
@@ -1211,7 +1164,7 @@ func (s *stubLobbySwitch) LobbyWatchEnabled(context.Context) (bool, error) { ret
 func TestWatcherGateStopsPolling(t *testing.T) {
 	lister := &stubLister{} // любой вызов OpenGames упадёт: страниц нет
 	gate := &stubLobbySwitch{on: false}
-	w := NewWatcher(lister, nil, 5*time.Millisecond, discardLogger(), &collectNotifier{}, nil)
+	w := NewWatcher(lister, 5*time.Millisecond, discardLogger(), &collectNotifier{}, nil, notices(0))
 	w.Gate(gate)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Millisecond)

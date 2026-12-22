@@ -71,10 +71,25 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	userStats := repo.NewUserStats(pool)
 	feedback := repo.NewFeedback(pool)
 	hunts := repo.NewHunts(pool)
+	mapTypes := repo.NewMapTypes(pool)
+	// Снимок лобби наполняет воркер, а читают страницы.
+	lobby := &supremacy.LobbySnapshot{}
 	provinceRepo := repo.NewProvinces(pool)
 
 	if err := seedRoot(ctx, log, users, cfg); err != nil {
 		return err
+	}
+
+	// Языковые разделы лобби выбирает рут; пока не выбрал — тот, что в .env.
+	lobbyLangs := func(ctx context.Context) []string {
+		langs, err := settings.LobbyLangs(ctx)
+		if err != nil {
+			log.Error("языки лобби", "err", err)
+		}
+		if len(langs) == 0 {
+			return []string{cfg.S1914Lang}
+		}
+		return langs
 	}
 
 	// Клиент игры нужен и воркеру лобби, и рутовому разделу «Игры»,
@@ -87,6 +102,7 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 		// подозрительными и отвечает отказом всем сразу, а живая подпись
 		// делает вход при старте ненужным.
 		s1914.UseSessionStore(s1914Sessions{settings})
+		s1914.UseLobbyLangs(lobbyLangs)
 	}
 
 	authSvc := auth.NewService(users, sessions, logins, log, cfg.SessionTTL, cfg.CookieSecure)
@@ -102,6 +118,7 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 		Health: pool.Ping, CookieSecure: cfg.CookieSecure,
 		TrustedProxies: cfg.TrustedProxies, Overview: repo.NewOverview(pool),
 		Snapshots: repo.NewClientSnapshots(pool), Provinces: provinceRepo,
+		MapTypes: mapTypes, Lobby: lobby, LobbyLang: cfg.S1914Lang,
 	}
 	// Присваиваем только настроенного клиента: типизированный nil в интерфейсе
 	// на проверку `== nil` не отвечает, и раздел счёл бы аккаунт настроенным.
@@ -130,6 +147,9 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	go cleanupHourly(ctx, log, "давние проверки партий", func(ctx context.Context) (int64, error) {
 		return checked.Forget(ctx, time.Now().Add(-domain.CheckedGamesTTL))
 	})
+	go cleanupHourly(ctx, log, "типы карт, ушедшие из лобби", func(ctx context.Context) (int64, error) {
+		return mapTypes.Forget(ctx, time.Now().Add(-domain.MapTypeTTL))
+	})
 	// Счёту открытий карты хватило бы и сегодняшнего дня, но по этим же
 	// строкам рут смотрит, сколько карт открывают в день, поэтому храним
 	// их, пока это интересно.
@@ -156,12 +176,14 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 			log.Warn("телеграм не настроен, о найденных играх будет только запись в логе")
 		}
 
-		watcher := supremacy.NewWatcher(s1914, cfg.S1914Titles, cfg.S1914PollEvery, log, notifier, seen)
+		watcher := supremacy.NewWatcher(s1914, cfg.S1914PollEvery, log, notifier, seen, mapTypes)
+		watcher.Publish(lobby)
+		watcher.Langs(lobbyLangs)
 		// Рубильник рута в «Настройках»: выключенный воркер в лобби не ходит.
 		watcher.Gate(settings)
 
 		// Архив коалиций кормится тем же опросом лобби: заводить второй
-		// незачем. Фильтр названий на него не распространяется — он про то,
+		// незачем. Счётчики уведомлений его не касаются — они про то,
 		// о чём сообщать человеку, а собираем мы про все партии.
 		scanner := supremacy.NewCoalitionScanner(s1914, coalitions, settings, cfg.S1914CoalitionEvery, log)
 		// Врагов из личных списков обход отмечает попутно — в партиях,
@@ -219,6 +241,7 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 		// Поиск игроков смотрит составы открытых партий лобби. Пока искать
 		// некого, в игру не ходит — только спрашивает свою базу.
 		hunter := supremacy.NewHunter(s1914, hunts, huntNotifier, cfg.S1914HuntEvery, log)
+		hunter.Limit(mapTypes)
 		startAfter(ctx, 6*workerStagger, hunter.Run)
 	}
 

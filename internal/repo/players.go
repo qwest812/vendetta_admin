@@ -34,6 +34,10 @@ func scanPlayer(row pgx.Row) (*domain.Player, error) {
 	return &p, nil
 }
 
+// likeEscape убирает у «%», «_» и «\» особый смысл в ILIKE: в никах
+// подчёркивание обычное дело, и искать надо его, а не «любой символ».
+var likeEscape = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace
+
 // Search ищет по подстроке ника или игрового ID без учёта регистра. Пустой
 // запрос отдаёт последних изменённых.
 func (r *Players) Search(ctx context.Context, query string, limit int) ([]*domain.Player, error) {
@@ -53,16 +57,16 @@ func (r *Players) Search(ctx context.Context, query string, limit int) ([]*domai
 	}
 
 	rows, err := r.pool.Query(ctx, playerSelect+`
-		WHERE p.nickname ILIKE '%' || $1 || '%' OR p.game_id ILIKE '%' || $1 || '%'
+		WHERE p.nickname ILIKE '%' || $3 || '%' OR p.game_id ILIKE '%' || $3 || '%'
 		   -- Бывшие ники тоже ищутся: человека часто помнят под старым.
 		   OR EXISTS (SELECT 1 FROM player_nicknames h
-		               WHERE h.player_id = p.id AND h.nickname ILIKE '%' || $1 || '%')
+		               WHERE h.player_id = p.id AND h.nickname ILIKE '%' || $3 || '%')
 		ORDER BY (lower(coalesce(p.game_id, '')) = lower($1)) DESC,
 		         (lower(p.nickname) = lower($1)) DESC,
-		         (coalesce(p.game_id, '') ILIKE $1 || '%') DESC,
-		         (p.nickname ILIKE $1 || '%') DESC,
+		         (coalesce(p.game_id, '') ILIKE $3 || '%') DESC,
+		         (p.nickname ILIKE $3 || '%') DESC,
 		         length(p.nickname), p.nickname
-		LIMIT $2`, query, limit)
+		LIMIT $2`, query, limit, likeEscape(query))
 	if err != nil {
 		return nil, err
 	}

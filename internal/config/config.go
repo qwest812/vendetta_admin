@@ -33,7 +33,6 @@ type Config struct {
 	S1914User      string
 	S1914Password  string
 	S1914Lang      string
-	S1914Titles    []string
 	S1914PollEvery time.Duration
 	// S1914HeroEvery и S1914HeroEveryMax — границы паузы между заходами
 	// воркера с кнопкой Мейв. Пауза каждый раз своя: заход в партию игра
@@ -168,13 +167,7 @@ func Load() (*Config, error) {
 	}
 	cfg.S1914HuntEvery = hunt
 
-	for _, t := range strings.Split(env("S1914_WATCH_TITLES", ""), ",") {
-		if t = strings.TrimSpace(t); t != "" {
-			cfg.S1914Titles = append(cfg.S1914Titles, t)
-		}
-	}
-	// Пустой S1914_WATCH_TITLES допустим и означает «сообщать про все игры»,
-	// а вот пароль без ника (и наоборот) — наверняка недосмотр.
+	// Пароль без ника (и наоборот) — наверняка недосмотр.
 	if cfg.S1914User != "" && cfg.S1914Password == "" {
 		return nil, fmt.Errorf("задан S1914_USER, но не задан S1914_PASSWORD")
 	}

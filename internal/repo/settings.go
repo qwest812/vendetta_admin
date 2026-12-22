@@ -4,10 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"Vendetta_admin/internal/domain"
 )
 
 // Settings — общие переключатели админки. Ключ строкой затем, чтобы
@@ -32,6 +35,8 @@ const (
 	// карточки. Выключенный рубильник их прячет и закрывает на запись,
 	// но ничего не удаляет — включённый обратно возвращает всё как было.
 	SettingManualData = "manual_data"
+	// SettingLobbyLangs — языковые разделы лобби через запятую.
+	SettingLobbyLangs = "lobby_langs"
 	// SettingS1914Session — подпись, которой админка ходит в Supremacy.
 	// Лежит здесь, а не в отдельной таблице: это одна строка на всю
 	// установку, ровно как переключатели рядом. Руками её никто не правит,
@@ -72,12 +77,31 @@ func (r *Settings) ManualDataEnabled(ctx context.Context) (bool, error) {
 	return r.Bool(ctx, SettingManualData, true)
 }
 
+// LobbyLangs — какие языковые разделы лобби смотреть. Пусто — не выбирали.
+func (r *Settings) LobbyLangs(ctx context.Context) ([]string, error) {
+	var v string
+	err := r.pool.QueryRow(ctx, `SELECT value FROM app_settings WHERE key = $1`, SettingLobbyLangs).Scan(&v)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return domain.SplitLangs(v), err
+}
+
+// SetLobbyLangs запоминает выбранные языковые разделы.
+func (r *Settings) SetLobbyLangs(ctx context.Context, langs []string, by int64) error {
+	return r.set(ctx, SettingLobbyLangs, strings.Join(langs, ","), by)
+}
+
 // SetBool переключает и запоминает, кто это сделал.
 func (r *Settings) SetBool(ctx context.Context, key string, on bool, by int64) error {
 	value := "false"
 	if on {
 		value = "true"
 	}
+	return r.set(ctx, key, value, by)
+}
+
+func (r *Settings) set(ctx context.Context, key, value string, by int64) error {
 	_, err := r.pool.Exec(ctx,
 		`INSERT INTO app_settings (key, value, updated_at, updated_by)
 		 VALUES ($1, $2, now(), $3)

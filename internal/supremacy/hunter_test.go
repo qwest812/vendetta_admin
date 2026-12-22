@@ -43,6 +43,7 @@ type fakeLobby struct {
 	logins  map[string][]GameLogin
 	state   *GameState
 	lobbyed int
+	asked   map[string]int // сколько раз спросили состав партии
 }
 
 func (f *fakeLobby) OpenGames(context.Context) ([]Game, error) {
@@ -51,6 +52,10 @@ func (f *fakeLobby) OpenGames(context.Context) ([]Game, error) {
 }
 
 func (f *fakeLobby) Game(_ context.Context, id string) (*Game, []GameLogin, error) {
+	if f.asked == nil {
+		f.asked = map[string]int{}
+	}
+	f.asked[id]++
 	for _, g := range f.games {
 		if g.GameID == id {
 			g := g
@@ -214,5 +219,31 @@ func TestHuntText(t *testing.T) {
 		if !strings.Contains(text, want) {
 			t.Errorf("в сообщении нет %q:\n%s", want, text)
 		}
+	}
+}
+
+type fakeHuntMaps map[domain.MapTypeKey]bool
+
+func (f fakeHuntMaps) HuntSkipped(context.Context) (map[domain.MapTypeKey]bool, error) { return f, nil }
+
+// На неотмеченной карте игрока не ищем и состав её партий не спрашиваем.
+func TestHunterSkipsUntickedMaps(t *testing.T) {
+	lobby, store := huntFixture()
+	notify := &fakeHuntNotifier{}
+	h := NewHunter(lobby, store, notify, 10*time.Minute, quietLog())
+	h.pause = 0
+	h.Limit(fakeHuntMaps{{Title: "Европа", Speed: 1}: true})
+	if err := h.tick(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(notify.sent) != 0 || lobby.asked["2"] != 0 || lobby.asked["1"] != 1 {
+		t.Fatalf("сообщений %d, запросов состава %v", len(notify.sent), lobby.asked)
+	}
+	h.Limit(fakeHuntMaps{})
+	if err := h.tick(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(notify.sent) != 1 {
+		t.Errorf("на отмеченной карте сообщений %d, ожидалось 1", len(notify.sent))
 	}
 }

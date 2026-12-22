@@ -7,15 +7,15 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// SupremacyGames помнит игры, о которых воркер уже сообщил, чтобы после
-// перезапуска приложения не рассказывать про них заново.
+// SupremacyGames помнит игры, которые воркер уже видел в лобби, чтобы
+// не рассказывать про них второй раз — и после перезапуска тоже.
 type SupremacyGames struct{ pool *pgxpool.Pool }
 
 func NewSupremacyGames(pool *pgxpool.Pool) *SupremacyGames {
 	return &SupremacyGames{pool: pool}
 }
 
-// Seen отбирает из переданных ID те, о которых уже сообщали.
+// Seen отбирает из переданных ID те, которые уже встречались.
 func (r *SupremacyGames) Seen(ctx context.Context, gameIDs []string) (map[string]bool, error) {
 	seen := make(map[string]bool, len(gameIDs))
 	if len(gameIDs) == 0 {
@@ -39,12 +39,23 @@ func (r *SupremacyGames) Seen(ctx context.Context, gameIDs []string) (map[string
 	return seen, rows.Err()
 }
 
-// Mark запоминает игру. Повторная отметка того же ID молча ничего не меняет:
-// нам важно время первого сообщения, а не последнего.
-func (r *SupremacyGames) Mark(ctx context.Context, gameID, title string, at time.Time) error {
+// Mark запоминает игры (номер → название). Уже известным освежает время —
+// не чаще раза в час, чтобы не переписывать всё лобби каждую минуту.
+func (r *SupremacyGames) Mark(ctx context.Context, games map[string]string, at time.Time) error {
+	if len(games) == 0 {
+		return nil
+	}
+	ids := make([]string, 0, len(games))
+	titles := make([]string, 0, len(games))
+	for id, title := range games {
+		ids = append(ids, id)
+		titles = append(titles, title)
+	}
 	_, err := r.pool.Exec(ctx,
-		`INSERT INTO supremacy_seen_games (game_id, title, reported_at) VALUES ($1, $2, $3)
-		 ON CONFLICT (game_id) DO NOTHING`, gameID, title, at)
+		`INSERT INTO supremacy_seen_games AS s (game_id, title, reported_at)
+		 SELECT u.id, u.title, $3::timestamptz FROM unnest($1::text[], $2::text[]) AS u (id, title)
+		 ON CONFLICT (game_id) DO UPDATE SET reported_at = EXCLUDED.reported_at
+		  WHERE s.reported_at < EXCLUDED.reported_at - interval '1 hour'`, ids, titles, at)
 	return err
 }
 

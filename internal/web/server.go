@@ -12,6 +12,7 @@ import (
 	"Vendetta_admin/internal/auth"
 	"Vendetta_admin/internal/domain"
 	"Vendetta_admin/internal/repo"
+	"Vendetta_admin/internal/supremacy"
 )
 
 type Server struct {
@@ -87,7 +88,13 @@ type Server struct {
 	overviewRepo   *repo.Overview
 	snapshots      *repo.ClientSnapshots
 	provinces      *repo.Provinces
-	pages          site
+	// mapTypes — типы карт со счётчиками уведомлений, lobby — открытые
+	// партии по последнему опросу воркера.
+	mapTypes *repo.MapTypes
+	lobby    *supremacy.LobbySnapshot
+	// lobbyLang — раздел лобби из .env: действует, пока рут не выбрал сам.
+	lobbyLang string
+	pages     site
 }
 
 type Deps struct {
@@ -148,6 +155,12 @@ type Deps struct {
 	// Provinces — провинции по заходам сбора коалиций: второй источник
 	// «Ваших партий», без расширения.
 	Provinces *repo.Provinces
+	// MapTypes — типы карт и сколько уведомлений о каждом осталось.
+	MapTypes *repo.MapTypes
+	// Lobby — открытые партии по последнему опросу воркера.
+	Lobby *supremacy.LobbySnapshot
+	// LobbyLang — языковой раздел лобби по умолчанию.
+	LobbyLang string
 	// Health проверяет живость зависимостей для /healthz.
 	Health func(context.Context) error
 	// CookieSecure — ставить ли кукам флаг Secure. Тот же, что у сессии.
@@ -175,7 +188,7 @@ func NewServer(d Deps) (*Server, error) {
 		builds: d.BuildQueue, heroPlans: d.HeroPlans, market: d.Market,
 		health: d.Health, cookieSecure: d.CookieSecure, pages: tmpls,
 		trustedProxies: d.TrustedProxies, overviewRepo: d.Overview, snapshots: d.Snapshots,
-		provinces: d.Provinces,
+		provinces: d.Provinces, mapTypes: d.MapTypes, lobby: d.Lobby, lobbyLang: d.LobbyLang,
 	}
 	s.enemies = newRelationSection(s, d.Enemies, enemyWords)
 	s.friends = newRelationSection(s, d.Friends, friendWords)
@@ -320,6 +333,14 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /signups", root(http.HandlerFunc(s.signupsPage)))
 	mux.Handle("POST /settings/coalitions", root(auth.VerifyCSRF(http.HandlerFunc(s.coalitionScanToggle))))
 	mux.Handle("POST /settings/lobby", root(auth.VerifyCSRF(http.HandlerFunc(s.lobbyWatchToggle))))
+	// Уведомления о новых партиях по типам карт. GET отдаёт только живые
+	// ячейки: таблица в «Настройках» обновляет ими остаток сама.
+	mux.Handle("GET /settings/maptypes", root(http.HandlerFunc(s.mapTypesLive)))
+	mux.Handle("POST /settings/maptypes/{id}", root(auth.VerifyCSRF(http.HandlerFunc(s.mapTypeSet))))
+	// Где искать игроков: галочка типа, все разом и языковые разделы лобби.
+	mux.Handle("POST /settings/maptypes/{id}/hunt", root(auth.VerifyCSRF(http.HandlerFunc(s.mapTypeHunt))))
+	mux.Handle("POST /settings/maptypes/hunt", root(auth.VerifyCSRF(http.HandlerFunc(s.mapTypeHuntAll))))
+	mux.Handle("POST /settings/langs", root(auth.VerifyCSRF(http.HandlerFunc(s.lobbyLangsSet))))
 	mux.Handle("POST /settings/manual", root(auth.VerifyCSRF(http.HandlerFunc(s.manualDataToggle))))
 	mux.Handle("POST /settings/traits", root(manualCSRF(s.traitCreate)))
 	mux.Handle("POST /settings/traits/{id}", root(manualCSRF(s.traitUpdate)))
@@ -338,6 +359,8 @@ func (s *Server) Handler() http.Handler {
 	// заходом в партию это не считается. Роут стоит раньше /games/{id}
 	// по правилам мультиплексора — он точнее шаблона с параметром.
 	mux.Handle("GET /games/check", games(s.gamesCheck))
+	// Поиск карт по лобби: читает снимок воркера, в игру не ходит.
+	mux.Handle("GET /games/lobby", games(s.lobbySearch))
 	mux.Handle("GET /games/{id}", games(s.gameCard))
 	// Состав большой партии, которого страница ждать не стала: дорисовывает
 	// уже показанную карту и проверки не тратит, см. gameRoster.
