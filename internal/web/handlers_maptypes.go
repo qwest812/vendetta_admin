@@ -251,6 +251,21 @@ func (s *Server) lobbySearch(w http.ResponseWriter, r *http.Request) {
 			found = append(found, lobbyGame{Game: g, SpeedX: key.Speed, Started: g.Started()})
 		}
 	}
+	// Пока опроса не было (перезапуск, отказ игры), выбирать предлагаем
+	// из типов, что помнит база: пустые списки выглядят поломкой.
+	if len(games) == 0 && s.mapTypes != nil {
+		known, err := s.mapTypes.List(r.Context())
+		if err != nil {
+			s.serverError(w, r, err)
+			return
+		}
+		for _, t := range known {
+			if t.Title != "" {
+				titles = append(titles, t.Title)
+			}
+			speeds = append(speeds, t.Speed)
+		}
+	}
 	// Выбранного типа в лобби могло уже не остаться, но из списка он
 	// пропасть не должен: иначе форма молча показала бы «любая».
 	if f.Title != "" {
@@ -275,5 +290,6 @@ func (s *Server) lobbySearch(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, http.StatusOK, "lobby", map[string]any{
 		"F": f, "Titles": slices.Compact(titles), "Speeds": slices.Compact(speeds),
 		"Found": found, "Total": len(games), "At": at, "On": on,
+		"NoAccount": s.games == nil, "PollErr": s.lobby.Err(),
 	})
 }

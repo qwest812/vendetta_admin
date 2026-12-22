@@ -204,6 +204,10 @@ func (w *Watcher) Run(ctx context.Context) {
 			continue
 		}
 		err := w.poll(ctx)
+		// Причину отказа видит и рут на странице поиска карт, не только лог.
+		if w.lobby != nil && ctx.Err() == nil {
+			w.lobby.fail(err)
+		}
 		switch {
 		case ctx.Err() != nil:
 			// Опрос оборвала остановка приложения — жаловаться не на что.

@@ -38,8 +38,10 @@
 
 <div class="card">
     {{if not .On}}<p class="error">{{t "lobbysearch.off"}}</p>{{end}}
+    {{if .NoAccount}}<p class="error">{{t "lobbysearch.noaccount"}}</p>
+    {{else if .PollErr}}<p class="error">{{t "lobbysearch.failed"}}{{if .CurrentUser.IsRoot}} {{.PollErr}}{{end}}</p>{{end}}
     {{if .At.IsZero}}
-        <p class="muted">{{t "lobbysearch.nodata"}}</p>
+        {{if and .On (not .NoAccount) (not .PollErr)}}<p class="muted">{{t "lobbysearch.nodata"}}</p>{{end}}
     {{else}}
     <p class="muted">{{t "lobbysearch.found" (len .Found) .Total}} · {{t "lobbysearch.at" (datetime .At)}}</p>
     {{if .Found}}

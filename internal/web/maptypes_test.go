@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"errors"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -69,7 +70,7 @@ func TestMapTypesRender(t *testing.T) {
 	game := supremacy.Game{GameID: "111", Title: "The Great War", OpenSlots: "9"}
 	render("lobby", "content", map[string]any{
 		"F": lobbyFilter{Title: "The Great War"}, "Titles": []string{"The Great War"}, "Speeds": []int{1},
-		"Found": []lobbyGame{{Game: game, SpeedX: 1}}, "Total": 3, "At": time.Now(), "On": true,
+		"Found": []lobbyGame{{Game: game, SpeedX: 1}}, "Total": 3, "At": time.Now(), "On": true, "CurrentUser": &domain.User{Role: domain.RoleRoot},
 	}, `href="/games/111"`, "Найдено: 1 из 3", `value="The Great War" selected`)
 }
 
@@ -88,5 +89,38 @@ func TestHuntAddBadID(t *testing.T) {
 	(&Server{}).huntAdd(w, r)
 	if got := w.Header().Get("Location"); got != "/games?hunt=badid#hunts" {
 		t.Errorf("вернули на %q", got)
+	}
+}
+
+// Когда лобби не опрашивается, страница называет причину; подробности
+// отказа — только руту.
+func TestLobbyPageTellsWhyEmpty(t *testing.T) {
+	tmpls, err := parseSite()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		name      string
+		role      domain.Role
+		noAccount bool
+		pollErr   error
+		want      string
+		deny      string
+	}{
+		{"ещё не опрашивали", domain.RoleUser, false, nil, "ещё не опрашивали", "не удался"},
+		{"нет аккаунта", domain.RoleUser, true, nil, "аккаунт не настроен", "ещё не опрашивали"},
+		{"отказ, рут", domain.RoleRoot, false, errors.New("http 502"), "http 502", "ещё не опрашивали"},
+		{"отказ, не рут", domain.RoleUser, false, errors.New("http 502"), "не удался", "http 502"},
+	} {
+		var buf bytes.Buffer
+		if err := tmpls[i18n.RU]["lobby"].ExecuteTemplate(&buf, "content", map[string]any{
+			"F": lobbyFilter{}, "Total": 0, "At": time.Time{}, "On": true,
+			"NoAccount": tt.noAccount, "PollErr": tt.pollErr, "CurrentUser": &domain.User{Role: tt.role},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if got := buf.String(); !strings.Contains(got, tt.want) || strings.Contains(got, tt.deny) {
+			t.Errorf("%s: нужно %q без %q", tt.name, tt.want, tt.deny)
+		}
 	}
 }
