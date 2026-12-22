@@ -94,7 +94,9 @@ type Server struct {
 	lobby    *supremacy.LobbySnapshot
 	// lobbyLang — раздел лобби из .env: действует, пока рут не выбрал сам.
 	lobbyLang string
-	pages     site
+	// telegramOn — настроен ли бот: без него воркеры пишут только в лог.
+	telegramOn bool
+	pages      site
 }
 
 type Deps struct {
@@ -157,6 +159,8 @@ type Deps struct {
 	Provinces *repo.Provinces
 	// MapTypes — типы карт и сколько уведомлений о каждом осталось.
 	MapTypes *repo.MapTypes
+	// TelegramOn — настроен ли телеграм-бот.
+	TelegramOn bool
 	// Lobby — открытые партии по последнему опросу воркера.
 	Lobby *supremacy.LobbySnapshot
 	// LobbyLang — языковой раздел лобби по умолчанию.
@@ -188,7 +192,7 @@ func NewServer(d Deps) (*Server, error) {
 		builds: d.BuildQueue, heroPlans: d.HeroPlans, market: d.Market,
 		health: d.Health, cookieSecure: d.CookieSecure, pages: tmpls,
 		trustedProxies: d.TrustedProxies, overviewRepo: d.Overview, snapshots: d.Snapshots,
-		provinces: d.Provinces, mapTypes: d.MapTypes, lobby: d.Lobby, lobbyLang: d.LobbyLang,
+		provinces: d.Provinces, mapTypes: d.MapTypes, lobby: d.Lobby, lobbyLang: d.LobbyLang, telegramOn: d.TelegramOn,
 	}
 	s.enemies = newRelationSection(s, d.Enemies, enemyWords)
 	s.friends = newRelationSection(s, d.Friends, friendWords)
@@ -335,8 +339,12 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /settings/lobby", root(auth.VerifyCSRF(http.HandlerFunc(s.lobbyWatchToggle))))
 	// Уведомления о новых партиях по типам карт. GET отдаёт только живые
 	// ячейки: таблица в «Настройках» обновляет ими остаток сама.
-	mux.Handle("GET /settings/maptypes", root(http.HandlerFunc(s.mapTypesLive)))
-	mux.Handle("POST /settings/maptypes/{id}", root(auth.VerifyCSRF(http.HandlerFunc(s.mapTypeSet))))
+	mux.Handle("GET /workers", root(http.HandlerFunc(s.workersLive)))
+	mux.Handle("POST /workers/maps", root(auth.VerifyCSRF(http.HandlerFunc(s.workerMapAdd))))
+	mux.Handle("POST /workers/maps/{id}/delete", root(auth.VerifyCSRF(http.HandlerFunc(s.workerMapDelete))))
+	mux.Handle("GET /workers/players", root(http.HandlerFunc(s.workerPlayerHints)))
+	mux.Handle("POST /workers/players", root(auth.VerifyCSRF(http.HandlerFunc(s.workerPlayerAdd))))
+	mux.Handle("POST /workers/players/{id}/delete", root(auth.VerifyCSRF(http.HandlerFunc(s.workerPlayerDelete))))
 	// Где искать игроков: галочка типа, все разом и языковые разделы лобби.
 	mux.Handle("POST /settings/maptypes/{id}/hunt", root(auth.VerifyCSRF(http.HandlerFunc(s.mapTypeHunt))))
 	mux.Handle("POST /settings/maptypes/hunt", root(auth.VerifyCSRF(http.HandlerFunc(s.mapTypeHuntAll))))
@@ -407,8 +415,6 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /players/{id}/delete", root(auth.VerifyCSRF(http.HandlerFunc(s.playerDelete))))
 	// Поиск игроков в лобби: ходит от общего аккаунта проекта — только руту.
 	mux.Handle("POST /players/{id}/hunt", root(auth.VerifyCSRF(http.HandlerFunc(s.playerHunt))))
-	mux.Handle("POST /hunts", root(auth.VerifyCSRF(http.HandlerFunc(s.huntAdd))))
-	mux.Handle("POST /hunts/{id}/delete", root(auth.VerifyCSRF(http.HandlerFunc(s.huntRemove))))
 
 	// Порядок слоёв: паника ловится снаружи всего, заголовки безопасности
 	// ставятся и на ответ об ошибке, а чужой адрес отсекается до того, как

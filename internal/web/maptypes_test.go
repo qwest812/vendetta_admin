@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"errors"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -53,29 +54,44 @@ func TestMapTypesRender(t *testing.T) {
 	}
 	rows := []mapTypeRow{row}
 	live := render("lobby", "maptypes-live", map[string]any{"MapTypes": rows, "HuntLoad": huntLoadOf(rows)},
-		`id="maptype-hunt-7"`, "checked", "партий 4 из 4",
-		`id="maptype-left-7" hx-swap-oob="true"`, "<b>2</b> / 5", `id="maptype-lobby-7"`)
-	// Поле ввода в обновление не входит: иначе оно стирало бы набранное.
-	if strings.Contains(live, `name="notices"`) {
-		t.Error("обновление остатков задевает поле ввода")
+		`id="maptype-hunt-7"`, "checked", "партий 4 из 4", "hx-swap-oob")
+	if strings.Contains(live, "<form") {
+		t.Error("в обновлении галочек лишние формы")
 	}
-	page := render("lobby", "content", map[string]any{
-		"F": lobbyFilter{}, "At": time.Time{}, "On": true, "Lobby": map[string]any{"On": true}, "CurrentUser": &domain.User{Role: domain.RoleRoot},
-		"MapTypes": rows, "MapTypesOn": true, "MaxMapNotices": 1000, "CSRFToken": "x", "HuntLoad": huntLoad{},
-		"LobbyLangs": []lobbyLangRow{{LobbyLang: domain.LobbyLangs[0], On: true, Games: 3}},
-		"MapsTotal":  0, "MapDays": 14}, `action="/settings/maptypes/7"`, "every 10s", "The Great War",
-		`action="/settings/maptypes/7/hunt"`, `<span class="badge fast">⚡ x4</span>`, `value="ru" checked`, `action="/settings/langs"`, `action="/settings/lobby"`, `href="#maptypes"`, `action="/games/lobby"`)
-	if strings.Contains(page, "hx-swap-oob") {
+	done := domain.MapType{ID: 8, Quota: 3, MapTypeKey: domain.MapTypeKey{Title: "Europe 1914", Speed: 1}}
+	page := map[string]any{
+		"F": lobbyFilter{}, "At": time.Time{}, "On": true, "CurrentUser": &domain.User{Role: domain.RoleRoot},
+		"Workers": true, "Searching": false, "WorkerErr": "many", "TelegramOn": false,
+		"MapWorkers": []domain.MapType{row.MapType, done},
+		"Players":    []domain.HuntTarget{{ID: 5, SiteUserID: "123", Nickname: "Dau7er"}}, "Hits": nil,
+		"MapTypes": rows, "MaxMapNotices": 1000, "CSRFToken": "x", "HuntLoad": huntLoad{},
+		"LobbyLangs": []lobbyLangRow{{LobbyLang: domain.LobbyLangs[0], On: true, Games: 3}}}
+	html := render("lobby", "content", page,
+		`action="/workers/maps"`, `<option value="7">The Great War · ⚡ x4</option>`,
+		`action="/workers/players"`, `list="worker-players"`,
+		"<b>2</b> / 5", "готово", `action="/workers/maps/7/delete"`,
+		"Dau7er", "ID 123", "пока не удалите", `action="/workers/players/5/delete"`,
+		"every 10s", "Телеграм-бот не настроен", "с таким ником несколько",
+		`action="/settings/maptypes/7/hunt"`, `value="ru" checked`, `action="/settings/langs"`, `action="/settings/lobby"`)
+	if strings.Contains(html, "hx-swap-oob") {
 		t.Error("на самой странице метки обновления быть не должно")
+	}
+	if strings.Contains(html, `id="search" open`) {
+		t.Error("поиск у рута раскрыт без запроса")
+	}
+	// Список обновляется целиком, поэтому полей ввода в нём быть не должно:
+	// обновление стирало бы набранное.
+	if list := render("lobby", "workers-list", page, `id="workers-list"`); strings.Contains(list, `type="text"`) || strings.Contains(list, "<select") {
+		t.Error("в обновляемом списке есть поля ввода")
 	}
 	game := supremacy.Game{GameID: "111", Title: "The Great War", OpenSlots: "9"}
 	plain := render("lobby", "content", map[string]any{
 		"F": lobbyFilter{Type: domain.MapTypeKey{Title: "The Great War", Speed: 4}}, "Types": []domain.MapTypeKey{{Title: "The Great War", Speed: 1}, {Title: "The Great War", Speed: 4}},
 		"Found": []lobbyGame{{Game: game, SpeedX: 1}}, "Total": 3, "At": time.Now(), "On": true, "CurrentUser": &domain.User{Role: domain.RoleUser},
 	}, `href="/games/111"`, "Найдено: 1 из 3", `value="4|The Great War" selected>The Great War · ⚡ x4<`, "The Great War · обычная")
-	// Не руту управления не видно.
-	if strings.Contains(plain, "/settings/") {
-		t.Error("управление уведомлениями показано не руту")
+	// Не руту воркеров не видно, а поиск раскрыт сразу.
+	if strings.Contains(plain, "/settings/") || strings.Contains(plain, "/workers") || !strings.Contains(plain, `id="search" open`) {
+		t.Error("страница не рута: видно управление или свёрнут поиск")
 	}
 }
 
@@ -86,14 +102,41 @@ func TestHuntLoad(t *testing.T) {
 	}
 }
 
-// Негодный номер возвращает на страницу с объяснением, а не молча.
-func TestHuntAddBadID(t *testing.T) {
-	r := httptest.NewRequest("POST", "/hunts", strings.NewReader("site_user_id=Dau7er"))
-	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	w := httptest.NewRecorder()
-	(&Server{}).huntAdd(w, r)
-	if got := w.Header().Get("Location"); got != "/games?hunt=badid#hunts" {
-		t.Errorf("вернули на %q", got)
+// Негодный ввод возвращает на страницу с объяснением, а не молча.
+func TestWorkerAddBadInput(t *testing.T) {
+	post := func(path, body string, h func(*Server, http.ResponseWriter, *http.Request)) string {
+		r := httptest.NewRequest("POST", path, strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		h(&Server{}, w, r)
+		return w.Header().Get("Location")
+	}
+	for _, n := range []string{"", "0", "-1", "1001", "abc"} {
+		if got := post("/workers/maps", "map=7&notices="+n, (*Server).workerMapAdd); got != "/games/lobby?worker=count#workers" {
+			t.Errorf("число %q: вернули на %q", n, got)
+		}
+	}
+	if got := post("/workers/players", "player=+", (*Server).workerPlayerAdd); got != "/games/lobby?worker=player#workers" {
+		t.Errorf("пустой игрок: вернули на %q", got)
+	}
+}
+
+func TestWorkerPlayer(t *testing.T) {
+	for q, want := range map[string][2]string{
+		"Dau7er (ID 123)": {"123", "Dau7er"}, " 123 ": {"123", ""}, "Dau7er": {"", "Dau7er"},
+		"a (ID x)": {"", "a (ID x)"}, "": {"", ""},
+	} {
+		if id, nick := parseWorkerPlayer(q); id != want[0] || nick != want[1] {
+			t.Errorf("%q: %q %q", q, id, nick)
+		}
+	}
+	found := []*domain.Player{{Nickname: "Sova", GameID: "1"}, {Nickname: "sova2", GameID: "2"},
+		{Nickname: "Lis", GameID: ""}, {Nickname: "Tor", GameID: "3"}, {Nickname: "tor", GameID: "4"}}
+	for nick, want := range map[string]string{"sova": "", "Lis": "player", "нет": "player", "Tor": "many"} {
+		p, fail := pickPlayer(found, nick)
+		if fail != want || (fail == "" && p.GameID != "1") {
+			t.Errorf("%q: %v %q", nick, p, fail)
+		}
 	}
 }
 

@@ -37,7 +37,7 @@ func (s *Server) mapTypeRows(ctx context.Context) ([]mapTypeRow, error) {
 	return rows, nil
 }
 
-// mapTypesLive — свежие остатки для открытой таблицы, без самих строк.
+// mapTypesLive — свежие галочки и объём поиска игроков.
 func (s *Server) mapTypesLive(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.mapTypeRows(r.Context())
 	if err != nil {
@@ -46,36 +46,6 @@ func (s *Server) mapTypesLive(w http.ResponseWriter, r *http.Request) {
 	}
 	s.renderPartial(w, r, "lobby", "maptypes-live", map[string]any{
 		"MapTypes": rows, "HuntLoad": huntLoadOf(rows)})
-}
-
-// mapTypeSet ставит, о скольких новых партиях этого типа сообщить.
-func (s *Server) mapTypeSet(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	n, err := strconv.Atoi(strings.TrimSpace(r.PostFormValue("notices")))
-	if err != nil || n < 0 || n > domain.MaxMapNotices {
-		http.Error(w, "Число уведомлений — от 0 до "+strconv.Itoa(domain.MaxMapNotices), http.StatusBadRequest)
-		return
-	}
-	ok, err := s.mapTypes.SetNotices(r.Context(), id, n, currentUser(r).ID)
-	if err != nil {
-		s.serverError(w, r, err)
-		return
-	}
-	if !ok {
-		http.NotFound(w, r)
-		return
-	}
-	s.logAuditOn(r, "map_notices", "map_type", id, map[string]any{"notices": n})
-
-	if !hx(r) {
-		http.Redirect(w, r, "/games/lobby#maptypes", http.StatusSeeOther)
-		return
-	}
-	s.mapTypesLive(w, r)
 }
 
 // huntLoad — во что обходится один проход поиска игроков: состав каждой
@@ -112,7 +82,7 @@ func (s *Server) mapTypeHunt(w http.ResponseWriter, r *http.Request) {
 	}
 	s.logAuditOn(r, "map_hunt", "map_type", id, map[string]any{"on": on})
 	if !hx(r) {
-		http.Redirect(w, r, "/games/lobby#maptypes", http.StatusSeeOther)
+		http.Redirect(w, r, "/games/lobby#worker-settings", http.StatusSeeOther)
 		return
 	}
 	s.mapTypesLive(w, r)
@@ -126,7 +96,7 @@ func (s *Server) mapTypeHuntAll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.logAuditOn(r, "map_hunt_all", "settings", 0, map[string]any{"on": on})
-	http.Redirect(w, r, "/games/lobby#maptypes", http.StatusSeeOther)
+	http.Redirect(w, r, "/games/lobby#worker-settings", http.StatusSeeOther)
 }
 
 // lobbyLangRow — язык лобби: выбран ли и сколько партий дал последний опрос.
@@ -184,7 +154,7 @@ func (s *Server) lobbyLangsSet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.logAuditOn(r, "lobby_langs", "settings", 0, map[string]any{"langs": strings.Join(langs, ",")})
-	http.Redirect(w, r, "/games/lobby#maptypes", http.StatusSeeOther)
+	http.Redirect(w, r, "/games/lobby#worker-settings", http.StatusSeeOther)
 }
 
 // lobbyFilter — условия поиска карт. Нули означают «неважно».
@@ -295,8 +265,10 @@ func (s *Server) lobbySearch(w http.ResponseWriter, r *http.Request) {
 		"F": f, "Types": slices.Compact(types),
 		"Found": found, "Total": len(games), "At": at, "On": on,
 		"NoAccount": s.games == nil, "PollErr": s.lobby.Err(),
+		// Workers — показать ли управление воркерами; Searching — искали ли.
+		"Workers": false, "Searching": f != (lobbyFilter{}) || r.URL.Query().Has("type"),
 	}
-	if currentUser(r).IsRoot() && s.mapTypes != nil && s.settings != nil {
+	if currentUser(r).IsRoot() && s.mapTypes != nil && s.settings != nil && s.hunts != nil {
 		rows, err := s.mapTypeRows(r.Context())
 		if err != nil {
 			s.serverError(w, r, err)
@@ -307,8 +279,15 @@ func (s *Server) lobbySearch(w http.ResponseWriter, r *http.Request) {
 			s.serverError(w, r, err)
 			return
 		}
-		data["Lobby"] = map[string]any{"On": on}
-		data["MapTypesOn"] = true
+		if err := s.workerRows(r.Context(), data); err != nil {
+			s.serverError(w, r, err)
+			return
+		}
+		// Список для выбора — по названию, а не «сначала активные».
+		slices.SortStableFunc(rows, func(a, b mapTypeRow) int { return strings.Compare(a.Title, b.Title) })
+		data["Workers"] = true
+		data["WorkerErr"] = r.URL.Query().Get("worker")
+		data["TelegramOn"] = s.telegramOn
 		data["MapTypes"] = rows
 		data["HuntLoad"] = huntLoadOf(rows)
 		data["LobbyLangs"] = langs

@@ -125,7 +125,7 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 		Health: pool.Ping, CookieSecure: cfg.CookieSecure,
 		TrustedProxies: cfg.TrustedProxies, Overview: repo.NewOverview(pool),
 		Snapshots: repo.NewClientSnapshots(pool), Provinces: provinceRepo,
-		MapTypes: mapTypes, Lobby: lobby, LobbyLang: cfg.S1914Lang,
+		MapTypes: mapTypes, Lobby: lobby, LobbyLang: cfg.S1914Lang, TelegramOn: cfg.TelegramToken != "",
 	}
 	// Присваиваем только настроенного клиента: типизированный nil в интерфейсе
 	// на проверку `== nil` не отвечает, и раздел счёл бы аккаунт настроенным.
